@@ -30,6 +30,56 @@ import * as Haptics from "expo-haptics";
 import { supabase } from "../lib/supabase";
 import Button from "../components/Button";
 import { colors, spacing, fonts } from "../components/theme";
+import { defineStrings } from "../lib/i18n";
+import { isHereNow } from "../lib/here";
+import { usePlus } from "../lib/plus";
+import { markEventActivity } from "../lib/mapPrompt";
+
+import { a11y } from "../lib/a11y";
+const t = defineStrings({
+  en: {
+    oops: "Oops",
+    videoTooLong: "Videos can be 15 seconds max",
+    error: "Oops",
+    fileNotFound: "Couldn't find the file",
+    uploadFailed: "Couldn't upload",
+    permText: "Danzo needs access to your camera",
+    allowCamera: "Allow camera",
+    permHint: "Turn on camera access in your phone's settings",
+    openSettings: "Open Settings",
+    close: "Close",
+    video: "Video",
+    photo: "Photo",
+    uploading: "Uploading...",
+    captionPlaceholder: "Write a caption...",
+    notHereTitle: "You're not at the event",
+    notHere: "You can post to an event when you're there (within 3 miles).",
+    chooseAnother: "Choose another",
+    retake: "Retake",
+    post: "Post",
+  },
+  es: {
+    oops: "Ups",
+    videoTooLong: "El video debe durar máximo 15 segundos",
+    error: "Ups",
+    fileNotFound: "No se encontró el archivo",
+    uploadFailed: "No se pudo subir",
+    permText: "Danzo necesita acceso a tu cámara",
+    allowCamera: "Permitir cámara",
+    permHint: "Activa el permiso de cámara en los ajustes de tu teléfono",
+    openSettings: "Abrir Ajustes",
+    close: "Cerrar",
+    video: "Video",
+    photo: "Foto",
+    uploading: "Subiendo...",
+    captionPlaceholder: "Escribe algo...",
+    notHereTitle: "No estás en el evento",
+    notHere: "Puedes subir fotos a un evento cuando estés ahí (a menos de 5 km).",
+    chooseAnother: "Elegir otra",
+    retake: "Repetir",
+    post: "Publicar",
+  },
+});
 
 type CameraMode = "picture" | "video";
 
@@ -37,6 +87,7 @@ const ICON_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
 
 export default function CameraScreen() {
   const { pedaId } = useLocalSearchParams<{ pedaId?: string }>();
+  const plus = usePlus();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const cameraRef = useRef<CameraView>(null);
@@ -85,6 +136,8 @@ export default function CameraScreen() {
         setCapturedType("photo");
         setFromGallery(false);
       }
+    } catch (e) {
+      console.error("[camera] takePicture failed:", e);
     } finally {
       capturingRef.current = false;
     }
@@ -148,7 +201,7 @@ export default function CameraScreen() {
     if (result.canceled || !result.assets[0]) return;
     const asset = result.assets[0];
     if (asset.type === "video" && (asset.duration ?? 0) > 15500) {
-      Alert.alert("Ups", "El video debe durar máximo 15 segundos");
+      Alert.alert(t("oops"), t("videoTooLong"));
       return;
     }
     setCapturedUri(asset.uri);
@@ -167,6 +220,12 @@ export default function CameraScreen() {
   async function upload() {
     if (!capturedUri) return;
 
+    // Party photos can only be posted from the party (within 5 km),
+    // except with Danzo+ (post from anywhere)
+    if (pedaId && !plus.info.active && !(await isHereNow(pedaId))) {
+      Alert.alert(t("notHereTitle"), t("notHere"));
+      return;
+    }
     setUploading(true);
     try {
       const {
@@ -206,7 +265,7 @@ export default function CameraScreen() {
 
       const fileInfo = await FileSystem.getInfoAsync(uploadUri);
       if (!fileInfo.exists) {
-        Alert.alert("Error", "No se encontró el archivo");
+        Alert.alert(t("error"), t("fileNotFound"));
         setUploading(false);
         return;
       }
@@ -224,12 +283,12 @@ export default function CameraScreen() {
       });
 
       if (response.status < 200 || response.status >= 300) {
-        let msg = "No se pudo subir";
+        let msg = t("uploadFailed");
         try {
           const body = JSON.parse(response.body || "{}");
           msg = body.message || body.error || msg;
         } catch {}
-        Alert.alert("Error", `${msg} (${response.status})`);
+        Alert.alert(t("error"), `${msg} (${response.status})`);
         setUploading(false);
         return;
       }
@@ -298,10 +357,11 @@ export default function CameraScreen() {
       setUploading(false);
 
       if (postError) {
-        Alert.alert("Error", postError.message);
+        Alert.alert(t("error"), postError.message);
         return;
       }
 
+      if (pedaId) markEventActivity(user.id);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
       if (router.canGoBack()) {
@@ -312,7 +372,7 @@ export default function CameraScreen() {
     } catch (e: any) {
       console.error("[upload] error:", e);
       setUploading(false);
-      Alert.alert("Error", e.message || "No se pudo subir");
+      Alert.alert(t("error"), e.message || t("uploadFailed"));
     }
   }
 
@@ -327,22 +387,24 @@ export default function CameraScreen() {
             else router.replace("/(tabs)/feed");
           }}
           hitSlop={ICON_HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel={a11y("close")}
         >
           <Ionicons name="close" size={28} color={colors.text} />
         </TouchableOpacity>
         <Ionicons name="camera-outline" size={48} color={colors.textDim} />
         <Text style={styles.permText}>
-          Blackout necesita acceso a tu cámara
+          {t("permText")}
         </Text>
         {canAskAgain ? (
-          <Button title="Permitir cámara" onPress={requestPermission} />
+          <Button title={t("allowCamera")} onPress={requestPermission} />
         ) : (
           <>
             <Text style={styles.permHint}>
-              Activa el permiso de cámara en los ajustes de tu teléfono
+              {t("permHint")}
             </Text>
             <Button
-              title="Abrir Ajustes"
+              title={t("openSettings")}
               onPress={() => Linking.openSettings()}
             />
           </>
@@ -370,20 +432,20 @@ export default function CameraScreen() {
             else router.replace("/(tabs)/feed");
           }}
           hitSlop={ICON_HIT_SLOP}
-          accessibilityLabel="Cerrar"
+          accessibilityLabel={t("close")}
         >
           <Ionicons name="close" size={30} color={colors.text} />
         </TouchableOpacity>
         {capturedType === "video" && (
           <View style={[styles.videoPreviewBadge, { top: insets.top + spacing.md }]}>
             <Ionicons name="videocam" size={20} color={colors.text} />
-            <Text style={styles.videoPreviewText}>Video</Text>
+            <Text style={styles.videoPreviewText}>{t("video")}</Text>
           </View>
         )}
         {uploading && (
           <View style={styles.uploadOverlay}>
             <ActivityIndicator size="large" color={colors.text} />
-            <Text style={styles.uploadText}>Subiendo...</Text>
+            <Text style={styles.uploadText}>{t("uploading")}</Text>
           </View>
         )}
         <KeyboardAvoidingView
@@ -393,7 +455,7 @@ export default function CameraScreen() {
           <View style={styles.captionRow}>
             <TextInput
               style={styles.captionInput}
-              placeholder="Escribe algo..."
+              placeholder={t("captionPlaceholder")}
               placeholderTextColor={colors.textMuted}
               value={caption}
               onChangeText={setCaption}
@@ -411,7 +473,7 @@ export default function CameraScreen() {
             ]}
           >
             <Button
-              title={fromGallery ? "Elegir otra" : "Repetir"}
+              title={fromGallery ? t("chooseAnother") : t("retake")}
               variant="outline"
               onPress={() => {
                 if (fromGallery) {
@@ -428,7 +490,7 @@ export default function CameraScreen() {
               disabled={uploading}
             />
             <Button
-              title="Publicar"
+              title={t("post")}
               onPress={upload}
               loading={uploading}
               style={styles.previewBtn}
@@ -463,12 +525,17 @@ export default function CameraScreen() {
             else router.replace("/(tabs)/feed");
           }}
           hitSlop={ICON_HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel={a11y("close")}
         >
           <Ionicons name="close" size={28} color={colors.text} />
         </TouchableOpacity>
         <TouchableOpacity
           onPress={() => setFlash((f) => (f === "off" ? "on" : "off"))}
           hitSlop={ICON_HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel="Flash"
+          accessibilityState={{ selected: flash === "on" }}
           style={[styles.flashBtn, flash === "on" && styles.flashBtnOn]}
         >
           <Ionicons
@@ -507,7 +574,7 @@ export default function CameraScreen() {
                 mode === "picture" && styles.modeTextActive,
               ]}
             >
-              Foto
+              {t("photo")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -521,7 +588,7 @@ export default function CameraScreen() {
                 mode === "video" && styles.modeTextActive,
               ]}
             >
-              Video
+              {t("video")}
             </Text>
           </TouchableOpacity>
         </View>
@@ -533,6 +600,8 @@ export default function CameraScreen() {
             onPress={pickFromGallery}
             disabled={recording}
             hitSlop={ICON_HIT_SLOP}
+            accessibilityRole="button"
+            accessibilityLabel={a11y("gallery")}
           >
             <Ionicons name="images-outline" size={28} color={colors.text} />
           </TouchableOpacity>
@@ -572,6 +641,8 @@ export default function CameraScreen() {
             }
             disabled={recording}
             hitSlop={ICON_HIT_SLOP}
+            accessibilityRole="button"
+            accessibilityLabel={a11y("flip")}
           >
             <Ionicons name="camera-reverse" size={28} color={colors.text} />
           </TouchableOpacity>

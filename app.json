@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Blackout",
+    "name": "Danzo",
     "slug": "Blackout",
-    "version": "1.0.3",
+    "version": "1.0.14",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -15,13 +15,24 @@
         "aps-environment": "production"
       },
       "infoPlist": {
-        "NSCameraUsageDescription": "Blackout needs your camera to capture photos and videos at parties",
-        "NSMicrophoneUsageDescription": "Blackout needs your microphone to record videos at parties",
-        "NSLocationWhenInUseUsageDescription": "Blackout uses your location to show nearby parties",
-        "NSPhotoLibraryUsageDescription": "Blackout needs access to your photo library to set your profile picture",
-        "NSContactsUsageDescription": "Blackout usa tus contactos para ayudarte a encontrar a tus amigos en la app",
+        "NSCameraUsageDescription": "Danzo uses your camera to take photos and videos at events",
+        "NSMicrophoneUsageDescription": "Danzo uses your microphone to record videos with sound",
+        "NSLocationWhenInUseUsageDescription": "Danzo uses your location to show you events nearby",
+        "NSPhotoLibraryUsageDescription": "Danzo needs access to your photos so you can post them and set your profile picture",
+        "NSContactsUsageDescription": "Danzo sends the phone numbers in your contacts to its server to find which of your friends are already on the app. They are used only for this and are not saved.",
         "ITSAppUsesNonExemptEncryption": false,
-        "UIBackgroundModes": ["remote-notification"]
+        "UIBackgroundModes": [
+          "remote-notification"
+        ],
+        "CFBundleDevelopmentRegion": "en",
+        "SKAdNetworkItems": [
+          {
+            "SKAdNetworkIdentifier": "v9wttpbfk9.skadnetwork"
+          },
+          {
+            "SKAdNetworkIdentifier": "n38lu8286q.skadnetwork"
+          }
+        ]
       }
     },
     "android": {
@@ -49,15 +60,15 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Blackout needs your camera to capture moments at parties",
-          "microphonePermission": "Blackout needs your microphone to record videos with audio",
+          "cameraPermission": "Danzo uses your camera to take photos and videos at events",
+          "microphonePermission": "Danzo needs your microphone to record videos with audio",
           "recordAudioAndroid": true
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Blackout uses your location to show nearby parties"
+          "locationWhenInUsePermission": "Danzo uses your location to show events nearby"
         }
       ],
       [
@@ -69,7 +80,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Blackout needs access to your photo library to set your profile picture"
+          "photosPermission": "Danzo needs access to your photo library to set your profile picture"
         }
       ],
       "@react-native-community/datetimepicker",
@@ -77,8 +88,22 @@
       [
         "expo-media-library",
         {
-          "photosPermission": "Blackout needs access to your photo library to save party photos",
-          "savePhotosPermission": "Blackout needs permission to save photos to your library"
+          "photosPermission": "Danzo needs access to your photo library to save event photos",
+          "savePhotosPermission": "Danzo needs permission to save photos to your library"
+        }
+      ],
+      "expo-iap",
+      [
+        "react-native-fbsdk-next",
+        {
+          "appID": "1767489508332437",
+          "clientToken": "0a2373cad8fdc3221dacd5148e8f43f2",
+          "displayName": "Danzo",
+          "scheme": "fb1767489508332437",
+          "advertiserIDCollectionEnabled": false,
+          "autoLogAppEventsEnabled": true,
+          "isAutoInitEnabled": true,
+          "iosUserTrackingPermission": false
         }
       ]
     ],
@@ -87,6 +112,9 @@
       "eas": {
         "projectId": "d50c5d58-c117-4cd0-a3aa-419183b577d3"
       }
+    },
+    "locales": {
+      "es": "./locales/es.json"
     }
   }
 }

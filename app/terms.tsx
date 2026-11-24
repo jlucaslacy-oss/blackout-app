@@ -4,29 +4,31 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { colors, spacing, fonts } from "../components/theme";
 
+import { a11y } from "../lib/a11y";
+import { goBack } from "../lib/nav";
 export default function TermsScreen() {
   const router = useRouter();
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
+        <TouchableOpacity onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel={a11y("back")}>
           <Ionicons name="chevron-back" size={28} color={colors.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Terms of Use</Text>
+        <Text style={styles.headerTitle}>Terms of Use (EULA)</Text>
         <View style={{ width: 28 }} />
       </View>
 
       <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
-        <Text style={styles.updated}>Last updated: June 2026</Text>
+        <Text style={styles.updated}>Last updated: October 2026</Text>
 
         <Text style={styles.body}>
-          By using Blackout ("the app"), you accept these terms of use. If you do not agree, do not use the app.
+          These terms of use are the end user license agreement (EULA) for Danzo ("the app"). You must accept them before signing in. If you do not agree, do not use the app.
         </Text>
 
         <Text style={styles.heading}>1. Eligibility</Text>
         <Text style={styles.body}>
-          You must be at least 18 years old to create an account and use Blackout. By signing up, you confirm that you meet this requirement.
+          You must be at least 18 years old to create an account and use Danzo. By signing up, you confirm that you meet this requirement.
         </Text>
 
         <Text style={styles.heading}>2. Your Account</Text>
@@ -36,22 +38,22 @@ export default function TermsScreen() {
 
         <Text style={styles.heading}>3. User Content</Text>
         <Text style={styles.body}>
-          You are responsible for the content you post. By posting content, you grant us a non-exclusive license to display it within the app. You retain all rights to your content.
+          You are responsible for the content you post. By posting content, you grant us a non-exclusive license to display it within the app. You retain all rights to your content. If you believe content on Danzo infringes your copyright, email jlucaslacy@gmail.com with a link or description of the content, the work you own, your contact details, and a statement that your complaint is accurate. We remove infringing content and may close the accounts of repeat infringers.
         </Text>
 
         <Text style={styles.heading}>4. Prohibited Conduct</Text>
         <Text style={styles.body}>
-          You may not use Blackout to: post illegal, violent, pornographic, or hate-promoting content; harass or intimidate other users; impersonate another person; post copyrighted content; distribute spam or malware; use the app if you are under 18; or use bots or automated tools.
+          You may not use Danzo to: post illegal, violent, pornographic, or hate-promoting content; harass or intimidate other users; impersonate another person; post copyrighted content; distribute spam or malware; use the app if you are under 18; or use bots or automated tools.
         </Text>
 
-        <Text style={styles.heading}>5. Content Moderation</Text>
+        <Text style={styles.heading}>5. Zero Tolerance for Objectionable Content and Abusive Users</Text>
         <Text style={styles.body}>
-          We reserve the right to review, moderate, and remove content that violates these terms or is reported by other users.
+          Danzo has zero tolerance for objectionable content and abusive users. Objectionable content includes nudity or sexual content, violence or threats, hate speech, harassment or bullying, illegal activity and content involving minors. You can report any post, comment or user and block any user directly in the app. We review reports within 24 hours, remove content that violates these terms and permanently ban the accounts responsible.
         </Text>
 
         <Text style={styles.heading}>6. Parties and Location</Text>
         <Text style={styles.body}>
-          Parties are ephemeral events created by users. Blackout does not organize, sponsor, or take responsibility for parties or what happens at them. You attend at your own risk.
+          Parties are ephemeral events created by users. Danzo does not organize, sponsor, or take responsibility for parties or what happens at them. You attend at your own risk.
         </Text>
 
         <Text style={styles.heading}>7. Account Deletion</Text>
@@ -61,7 +63,7 @@ export default function TermsScreen() {
 
         <Text style={styles.heading}>8. Limitation of Liability</Text>
         <Text style={styles.body}>
-          Blackout is provided "as is" without warranties. We are not responsible for damages resulting from the use of the app.
+          Danzo is provided "as is" without warranties. We are not responsible for damages resulting from the use of the app.
         </Text>
 
         <Text style={styles.heading}>9. Contact</Text>

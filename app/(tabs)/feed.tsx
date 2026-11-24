@@ -10,6 +10,7 @@ import {
   Dimensions,
   Alert,
   Modal,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -30,14 +31,100 @@ import Animated, {
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
 import { supabase } from "../../lib/supabase";
+import { askForReviewSoon } from "../../lib/review";
+import { PROFILE_COLUMNS, myBlockedUsers } from "../../lib/profilePrivacy";
 import { Post, Profile, NearbyPeda } from "../../lib/types";
 import { notify } from "../../lib/notifications";
 import Avatar from "../../components/Avatar";
 import CommentSheet from "../../components/CommentSheet";
 import PinchZoom from "../../components/PinchZoom";
-import { colors, spacing, fonts, radii } from "../../components/theme";
+import { colors, spacing, fonts, radii, layout } from "../../components/theme";
+import { defineStrings, formatDistance, timeAgo } from "../../lib/i18n";
+import { fetchUnreadConversations } from "../../lib/messages";
+import { announceParty } from "../../lib/partyAlerts";
+import { FEATURES } from "../../lib/features";
 
-const { width, height: SCREEN_HEIGHT } = Dimensions.get("window");
+import { a11y } from "../../lib/a11y";
+import { VerifiedBadge } from "../../components/VerifiedBadge";
+const t = defineStrings({
+  en: {
+    messages: "Messages",
+    activity: "Activity",
+    viewComments: (p) => (p.n === 1 ? "View 1 comment" : `View all ${p.n} comments`),
+    ending: "ending",
+    endsInHours: "ends in {n}h",
+    endsInMins: "ends in {n} min",
+    oops: "Oops",
+    joinFailed: "Couldn't get you in. Try again.",
+    emptyTitle: "It's quiet… for now",
+    emptySub: "In the meantime, see what's happening",
+    nearbyLabel: "EVENTS NEAR YOU",
+    distance: "{d}",
+    people: (p) => `${p.n} ${p.n === 1 ? "person" : "people"}`,
+    join: "Join",
+    whoToFollow: "WHO TO FOLLOW",
+    newToDanzo: "New to Danzo",
+    requested: "Requested",
+    follow: "Follow",
+    postSomething: "Post something",
+    reportTitle: "Report post",
+    reportWhy: "Why are you reporting this post?",
+    inappropriate: "Inappropriate",
+    spam: "Spam",
+    harassment: "Harassment",
+    cancel: "Cancel",
+    deleteTitle: "Delete post",
+    deleteConfirm: "Are you sure? This can't be undone.",
+    delete: "Delete",
+    error: "Oops",
+    deleteFailed: "Couldn't delete the post. Try again.",
+    reportFailed: "Couldn't send the report. Try again.",
+    thanks: "Thanks",
+    reportSent: "Your report was sent",
+    loadFailed: "Couldn't load",
+    tapRetry: "Tap to retry",
+    comment: "Comment",
+  },
+  es: {
+    messages: "Mensajes",
+    activity: "Actividad",
+    viewComments: (p) => (p.n === 1 ? "Ver 1 comentario" : `Ver los ${p.n} comentarios`),
+    ending: "terminando",
+    endsInHours: "termina en {n}h",
+    endsInMins: "termina en {n}min",
+    oops: "Ups",
+    joinFailed: "No pudimos unirte al evento. Inténtalo de nuevo.",
+    emptyTitle: "La noche está tranquila… todavía",
+    emptySub: "Mientras tanto, mira lo que está pasando",
+    nearbyLabel: "EVENTOS ACTIVOS CERCA DE TI",
+    distance: "a {d}",
+    people: (p) => `${p.n} ${p.n === 1 ? "persona" : "personas"}`,
+    join: "Únete",
+    whoToFollow: "A QUIÉN SEGUIR",
+    newToDanzo: "Nuevo en Danzo",
+    requested: "Solicitado",
+    follow: "Seguir",
+    postSomething: "Sube algo",
+    reportTitle: "Reportar publicación",
+    reportWhy: "¿Por qué quieres reportar esta publicación?",
+    inappropriate: "Inapropiado",
+    spam: "Spam",
+    harassment: "Acoso",
+    cancel: "Cancelar",
+    deleteTitle: "Borrar publicación",
+    deleteConfirm: "¿Estás seguro? Esto no se puede deshacer.",
+    delete: "Borrar",
+    error: "Ups",
+    deleteFailed: "No se pudo borrar la publicación. Inténtalo de nuevo.",
+    reportFailed: "No se pudo enviar el reporte. Inténtalo de nuevo.",
+    thanks: "Gracias",
+    reportSent: "Tu reporte fue enviado",
+    loadFailed: "No se pudo cargar",
+    tapRetry: "Toca para reintentar",
+    comment: "Comentar",
+  },
+});
+
 const ICON_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
 
 function FeedVideoPlayer({ uri, style, paused }: { uri: string; style: any; paused?: boolean }) {
@@ -50,17 +137,6 @@ function FeedVideoPlayer({ uri, style, paused }: { uri: string; style: any; paus
     else player.play();
   }, [paused, player]);
   return <VideoView style={style} player={player} nativeControls />;
-}
-
-function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "ahora";
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d`;
 }
 
 function SkeletonPost() {
@@ -165,6 +241,7 @@ const PostRow = memo(function PostRow({
           <View style={styles.postHeaderText}>
             <Text style={styles.postUsername}>
               {item.profiles?.username}
+              {item.profiles?.verified_at ? <>{" "}<VerifiedBadge size={13} /></> : null}
             </Text>
             <Text style={styles.postTime}>{timeAgo(item.created_at)}</Text>
           </View>
@@ -238,6 +315,8 @@ const PostRow = memo(function PostRow({
           style={styles.menuBtn}
           onPress={() => (isOwn ? onDelete(item.id) : onReport(item.id))}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          accessibilityRole="button"
+          accessibilityLabel={a11y("more")}
         >
           <Ionicons name="ellipsis-horizontal" size={20} color={colors.textMuted} />
         </TouchableOpacity>
@@ -251,16 +330,25 @@ const PostRow = memo(function PostRow({
           {item.caption}
         </Text>
       ) : null}
+      {item.comment_count > 0 && (
+        <Text
+          style={styles.viewComments}
+          onPress={() => onComment(item.id)}
+          suppressHighlighting
+        >
+          {t("viewComments", { n: item.comment_count })}
+        </Text>
+      )}
     </View>
   );
 });
 
 function timeLeftLabel(expiresAt: string): string {
   const ms = new Date(expiresAt).getTime() - Date.now();
-  if (ms <= 0) return "terminando";
+  if (ms <= 0) return t("ending");
   const hrs = Math.floor(ms / 3600000);
-  if (hrs >= 1) return `termina en ${hrs}h`;
-  return `termina en ${Math.max(1, Math.floor(ms / 60000))}min`;
+  if (hrs >= 1) return t("endsInHours", { n: hrs });
+  return t("endsInMins", { n: Math.max(1, Math.floor(ms / 60000)) });
 }
 
 function DiscoverEmpty({ myId }: { myId: string | null }) {
@@ -311,7 +399,7 @@ function DiscoverEmpty({ myId }: { myId: string | null }) {
         );
         const { data: profs } = await supabase
           .from("profiles")
-          .select("*")
+          .select(PROFILE_COLUMNS)
           .neq("id", myId)
           .order("created_at", { ascending: false })
           .limit(25);
@@ -336,9 +424,10 @@ function DiscoverEmpty({ myId }: { myId: string | null }) {
       .from("peda_attendees")
       .upsert({ peda_id: peda.id, user_id: user.id });
     if (error) {
-      Alert.alert("Ups", "No pudimos unirte a la peda. Inténtalo de nuevo.");
+      Alert.alert(t("oops"), t("joinFailed"));
       return;
     }
+    announceParty(peda, "joined");
     router.push(`/peda/${peda.id}`);
   }
 
@@ -359,21 +448,22 @@ function DiscoverEmpty({ myId }: { myId: string | null }) {
       return;
     }
     notify(targetId, "follow_request");
+    askForReviewSoon();
   }
 
   return (
     <View style={styles.discover}>
       <View style={styles.empty}>
         <Ionicons name="image-outline" size={48} color={colors.textDimmer} />
-        <Text style={styles.emptyTitle}>La noche está tranquila… todavía</Text>
+        <Text style={styles.emptyTitle}>{t("emptyTitle")}</Text>
         <Text style={styles.emptySubtext}>
-          Mientras tanto, mira lo que está pasando
+          {t("emptySub")}
         </Text>
       </View>
 
       {nearbyPedas.length > 0 && (
         <View style={styles.discoverSection}>
-          <Text style={styles.discoverLabel}>PEDAS ACTIVAS CERCA DE TI</Text>
+          <Text style={styles.discoverLabel}>{t("nearbyLabel")}</Text>
           {nearbyPedas.map((peda) => (
             <View key={peda.id} style={styles.pedaCard}>
               <View style={styles.pedaCardIcon}>
@@ -385,12 +475,9 @@ function DiscoverEmpty({ myId }: { myId: string | null }) {
                   {peda.name}
                 </Text>
                 <Text style={styles.pedaCardMeta} numberOfLines={1}>
-                  {peda.distance_km < 1
-                    ? `a ${Math.round(peda.distance_km * 1000)}m`
-                    : `a ${peda.distance_km.toFixed(1)}km`}
+                  {t("distance", { d: formatDistance(peda.distance_km) })}
                   {" · "}
-                  {peda.attendee_count}{" "}
-                  {peda.attendee_count === 1 ? "persona" : "personas"}
+                  {t("people", { n: peda.attendee_count })}
                   {" · "}
                   {timeLeftLabel(peda.expires_at)}
                 </Text>
@@ -400,7 +487,7 @@ function DiscoverEmpty({ myId }: { myId: string | null }) {
                 onPress={() => joinPeda(peda)}
                 activeOpacity={0.8}
               >
-                <Text style={styles.discoverPillText}>Únete</Text>
+                <Text style={styles.discoverPillText}>{t("join")}</Text>
               </TouchableOpacity>
             </View>
           ))}
@@ -409,7 +496,7 @@ function DiscoverEmpty({ myId }: { myId: string | null }) {
 
       {suggested.length > 0 && (
         <View style={styles.discoverSection}>
-          <Text style={styles.discoverLabel}>A QUIÉN SEGUIR</Text>
+          <Text style={styles.discoverLabel}>{t("whoToFollow")}</Text>
           {suggested.map((prof) => {
             const isRequested = requested.has(prof.id);
             return (
@@ -432,13 +519,13 @@ function DiscoverEmpty({ myId }: { myId: string | null }) {
                     {prof.username}
                   </Text>
                   <Text style={styles.suggestMeta} numberOfLines={1}>
-                    {prof.bio || "Nuevo en Blackout"}
+                    {prof.bio || t("newToDanzo")}
                   </Text>
                 </TouchableOpacity>
                 {isRequested ? (
                   <View style={styles.discoverPillOutline}>
                     <Text style={styles.discoverPillOutlineText}>
-                      Solicitado
+                      {t("requested")}
                     </Text>
                   </View>
                 ) : (
@@ -447,7 +534,7 @@ function DiscoverEmpty({ myId }: { myId: string | null }) {
                     onPress={() => requestFollow(prof.id)}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.discoverPillText}>Seguir</Text>
+                    <Text style={styles.discoverPillText}>{t("follow")}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -461,13 +548,15 @@ function DiscoverEmpty({ myId }: { myId: string | null }) {
         onPress={() => router.push("/camera")}
         activeOpacity={0.8}
       >
-        <Text style={styles.emptyCtaText}>Sube algo</Text>
+        <Text style={styles.emptyCtaText}>{t("postSomething")}</Text>
       </TouchableOpacity>
     </View>
   );
 }
 
 export default function FeedScreen() {
+  // Live window size: changes when an iPhone Duo is folded or unfolded
+  const { height: screenHeight } = useWindowDimensions();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabBarClearance = Math.max(insets.bottom, 16) + 88;
@@ -477,6 +566,15 @@ export default function FeedScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [commentPostId, setCommentPostId] = useState<string | null>(null);
+  // Keep every on-screen counter equal to the real number of comments
+  const applyCommentCount = useCallback((postId: string, count: number) => {
+    setPosts((prev) =>
+      prev.map((p) => (p.id === postId && p.comment_count !== count ? { ...p, comment_count: count } : p))
+    );
+    setSelectedPost((prev) =>
+      prev && prev.id === postId && prev.comment_count !== count ? { ...prev, comment_count: count } : prev
+    );
+  }, []);
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [isFocused, setIsFocused] = useState(true);
@@ -513,7 +611,7 @@ export default function FeedScreen() {
     .onEnd((e) => {
       if (Math.abs(e.translationY) > 120 || Math.abs(e.velocityY) > 500) {
         const dir = e.translationY > 0 ? 1 : -1;
-        swipeY.value = withTiming(dir * SCREEN_HEIGHT, { duration: 200 });
+        swipeY.value = withTiming(dir * screenHeight, { duration: 200 });
         bgOpacity.value = withTiming(0, { duration: 200 }, () => {
           runOnJS(dismissModal)();
         });
@@ -532,20 +630,20 @@ export default function FeedScreen() {
   }));
 
   const reportPost = useCallback((postId: string) => {
-    Alert.alert("Reportar publicación", "¿Por qué quieres reportar esta publicación?", [
-      { text: "Inapropiado", onPress: () => submitReport(postId, "inappropriate") },
-      { text: "Spam", onPress: () => submitReport(postId, "spam") },
-      { text: "Acoso", onPress: () => submitReport(postId, "harassment") },
-      { text: "Cancelar", style: "cancel" },
+    Alert.alert(t("reportTitle"), t("reportWhy"), [
+      { text: t("inappropriate"), onPress: () => submitReport(postId, "inappropriate") },
+      { text: t("spam"), onPress: () => submitReport(postId, "spam") },
+      { text: t("harassment"), onPress: () => submitReport(postId, "harassment") },
+      { text: t("cancel"), style: "cancel" },
     ]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
   const deletePost = useCallback((postId: string) => {
-    Alert.alert("Borrar publicación", "¿Estás seguro? Esto no se puede deshacer.", [
-      { text: "Cancelar", style: "cancel" },
+    Alert.alert(t("deleteTitle"), t("deleteConfirm"), [
+      { text: t("cancel"), style: "cancel" },
       {
-        text: "Borrar",
+        text: t("delete"),
         style: "destructive",
         onPress: async () => {
           const { error } = await supabase
@@ -553,7 +651,7 @@ export default function FeedScreen() {
             .delete()
             .eq("id", postId);
           if (error) {
-            Alert.alert("Error", "No se pudo borrar la publicación. Inténtalo de nuevo.");
+            Alert.alert(t("error"), t("deleteFailed"));
             return;
           }
           setPosts((prev) => prev.filter((p) => p.id !== postId));
@@ -573,10 +671,10 @@ export default function FeedScreen() {
       reason,
     });
     if (error) {
-      Alert.alert("Error", "No se pudo enviar el reporte. Inténtalo de nuevo.");
+      Alert.alert(t("error"), t("reportFailed"));
       return;
     }
-    Alert.alert("Gracias", "Tu reporte fue enviado");
+    Alert.alert(t("thanks"), t("reportSent"));
   }
 
   useEffect(() => {
@@ -592,18 +690,11 @@ export default function FeedScreen() {
       } = await supabase.auth.getUser();
       if (!user) return;
 
-      const { data: myProfile } = await supabase
-        .from("profiles")
-        .select("blocked_users")
-        .eq("id", user.id)
-        .single();
-      const blocked = new Set<string>(
-        (myProfile?.blocked_users as string[]) ?? []
-      );
+      const blocked = new Set<string>(await myBlockedUsers(user.id));
 
       const { data, error } = await supabase
         .from("posts")
-        .select("*, profiles(*)")
+        .select(`*, profiles(${PROFILE_COLUMNS})`)
         .is("peda_id", null)
         .eq("moderation_status", "approved")
         .order("created_at", { ascending: false })
@@ -638,6 +729,7 @@ export default function FeedScreen() {
   }, []);
 
   const [hasRequests, setHasRequests] = useState(false);
+  const [unreadMessages, setUnreadMessages] = useState(0);
   const fetchPendingRequests = useCallback(async () => {
     const {
       data: { user },
@@ -648,7 +740,15 @@ export default function FeedScreen() {
       .select("follower_id", { count: "exact", head: true })
       .eq("following_id", user.id)
       .eq("status", "pending");
-    setHasRequests((count ?? 0) > 0);
+    const { count: unreadActivity } = await supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .eq("read", false);
+    setHasRequests((count ?? 0) > 0 || (unreadActivity ?? 0) > 0);
+    if (FEATURES.directMessages) {
+      setUnreadMessages(await fetchUnreadConversations(user.id));
+    }
   }, []);
 
   useFocusEffect(
@@ -797,27 +897,49 @@ export default function FeedScreen() {
       <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
         <View style={styles.topBar}>
           <View style={styles.logoRow}>
-            <Ionicons name="flash" size={20} color={colors.text} />
-            <Text style={styles.logoBlack}>BLACK</Text>
-            <Text style={styles.logoOut}>OUT</Text>
+            <Image
+              source={require("../../assets/wordmark.png")}
+              style={styles.wordmark}
+              contentFit="contain"
+              accessibilityLabel="Danzo"
+            />
           </View>
           <View style={styles.topBarRight}>
             <TouchableOpacity
-              onPress={() => router.push("/follow-requests")}
+              onPress={() => router.push("/notifications")}
               hitSlop={ICON_HIT_SLOP}
+              accessibilityLabel={t("activity")}
             >
               <View>
                 <Ionicons
-                  name="people-outline"
+                  name="notifications-outline"
                   size={24}
                   color={colors.text}
                 />
                 {hasRequests && <View style={styles.requestsDot} />}
               </View>
             </TouchableOpacity>
+            {FEATURES.directMessages && (
+            <TouchableOpacity
+              onPress={() => router.push("/messages")}
+              hitSlop={ICON_HIT_SLOP}
+              accessibilityLabel={t("messages")}
+            >
+              <View>
+                <Ionicons
+                  name="paper-plane-outline"
+                  size={23}
+                  color={colors.text}
+                />
+                {unreadMessages > 0 && <View style={styles.requestsDot} />}
+              </View>
+            </TouchableOpacity>
+            )}
             <TouchableOpacity
               onPress={() => router.push("/camera")}
               hitSlop={ICON_HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel={a11y("create")}
             >
               <Ionicons
                 name="add-circle-outline"
@@ -863,8 +985,8 @@ export default function FeedScreen() {
                   size={48}
                   color={colors.textDimmer}
                 />
-                <Text style={styles.emptyTitle}>No se pudo cargar</Text>
-                <Text style={styles.emptySubtext}>Toca para reintentar</Text>
+                <Text style={styles.emptyTitle}>{t("loadFailed")}</Text>
+                <Text style={styles.emptySubtext}>{t("tapRetry")}</Text>
               </Pressable>
             ) : (
               <DiscoverEmpty myId={userId} />
@@ -883,13 +1005,15 @@ export default function FeedScreen() {
               <SafeAreaView style={styles.modalSafe}>
                 {selectedPost && (
                   <TouchableOpacity
-                    style={styles.modalMenuTop}
+                    style={[styles.modalMenuTop, { top: insets.top + spacing.sm }]}
                     onPress={() => {
                       const isOwn = selectedPost.user_id === userId;
                       if (isOwn) deletePost(selectedPost.id);
                       else reportPost(selectedPost.id);
                     }}
                     hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={a11y("more")}
                   >
                     <Ionicons name="ellipsis-horizontal" size={22} color={colors.text} />
                   </TouchableOpacity>
@@ -920,7 +1044,7 @@ export default function FeedScreen() {
                       onPress={() => setCommentPostId(selectedPost.id)}
                       activeOpacity={0.7}
                     >
-                      <Text style={styles.igCommentPillText}>Comentar</Text>
+                      <Text style={styles.igCommentPillText}>{selectedPost.comment_count > 0 ? t("viewComments", { n: selectedPost.comment_count }) : t("comment")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.igHeart}
@@ -943,6 +1067,7 @@ export default function FeedScreen() {
               </SafeAreaView>
 
               <CommentSheet
+                onCountChange={applyCommentCount}
                 postId={commentPostId}
                 postOwnerId={posts.find((p) => p.id === commentPostId)?.user_id}
                 visible={!!commentPostId && modalVisible}
@@ -986,6 +1111,7 @@ export default function FeedScreen() {
         </Modal>
 
         <CommentSheet
+          onCountChange={applyCommentCount}
           postId={commentPostId}
           postOwnerId={posts.find((p) => p.id === commentPostId)?.user_id}
           visible={!!commentPostId && !modalVisible}
@@ -1035,6 +1161,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.xs,
   },
+  wordmark: { width: 96, height: 18 },
   logoBlack: {
     fontSize: fonts.body,
     fontWeight: "900",
@@ -1053,6 +1180,9 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
   },
   postCard: {
+    width: "100%",
+    maxWidth: layout.contentMaxWidth,
+    alignSelf: "center",
     borderBottomWidth: 1,
     borderBottomColor: colors.surface,
   },
@@ -1081,8 +1211,8 @@ const styles = StyleSheet.create({
     fontSize: fonts.caption,
   },
   postImage: {
-    width,
-    height: width,
+    width: "100%",
+    aspectRatio: 1,
     backgroundColor: colors.surface,
   },
   playOverlay: {
@@ -1128,6 +1258,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.md,
   },
+  viewComments: {
+    color: colors.textMuted,
+    fontSize: fonts.small,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.md,
+  },
   captionUser: {
     fontWeight: "700",
     color: colors.text,
@@ -1166,6 +1302,9 @@ const styles = StyleSheet.create({
   },
   discover: {
     paddingBottom: spacing.xxl,
+    width: "100%",
+    maxWidth: layout.contentMaxWidth,
+    alignSelf: "center",
   },
   discoverSection: {
     marginTop: spacing.xxl,
@@ -1318,6 +1457,9 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   skeletonCard: {
+    width: "100%",
+    maxWidth: layout.contentMaxWidth,
+    alignSelf: "center",
     borderBottomWidth: 1,
     borderBottomColor: colors.surface,
     paddingBottom: spacing.md,
@@ -1350,8 +1492,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   skeletonMedia: {
-    width,
-    height: width,
+    width: "100%",
+    aspectRatio: 1,
     backgroundColor: colors.surface,
   },
   skeletonActions: {

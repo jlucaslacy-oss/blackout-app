@@ -12,9 +12,15 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export async function registerPushToken(): Promise<string | null> {
+// With `prompt: false` the token is saved only if permission was already
+// granted, so the system dialog first appears on onboarding's notifications
+// step instead of right after sign-in.
+export async function registerPushToken(
+  { prompt = true }: { prompt?: boolean } = {}
+): Promise<string | null> {
   const { status: existing } = await Notifications.getPermissionsAsync();
   if (existing !== "granted") {
+    if (!prompt) return null;
     const { status } = await Notifications.requestPermissionsAsync();
     if (status !== "granted") return null;
   }
@@ -65,12 +71,46 @@ async function sendPush(
   }).catch(() => {});
 }
 
+// One request per 100 messages (Expo's limit)
+export async function sendPushToMany(
+  pushTokens: string[],
+  title: string,
+  body: string,
+  data?: Record<string, string>
+) {
+  const unique = [...new Set(pushTokens.filter(Boolean))];
+  for (let i = 0; i < unique.length; i += 100) {
+    const batch = unique.slice(i, i + 100).map((to) => ({
+      to,
+      title,
+      body,
+      data,
+      sound: "default",
+    }));
+    await fetch("https://exp.host/--/api/v2/push/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(batch),
+    }).catch(() => {});
+  }
+}
+
 export async function sendPushNotification(
   targetUserId: string,
   title: string,
   body: string,
   data?: Record<string, string>
 ) {
+  // The server sends it (supabase-profiles-lockdown-2.sql): the app never sees
+  // anyone else's push token. Until that SQL runs, fall back to the old way.
+  const { error } = await supabase.rpc("send_push", {
+    target: targetUserId,
+    title,
+    body,
+    data: data ?? {},
+  });
+  if (!error) return;
+
   const { data: profile } = await supabase
     .from("profiles")
     .select("push_token")
@@ -128,7 +168,7 @@ export async function notify(
     comment: "notifications",
   };
 
-  sendPushNotification(targetUserId, "Blackout", messages[type], {
+  sendPushNotification(targetUserId, "Danzo", messages[type], {
     screen: screens[type],
     userId: user.id,
   });

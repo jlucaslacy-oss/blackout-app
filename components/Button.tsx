@@ -16,6 +16,8 @@ interface Props {
   loading?: boolean;
   disabled?: boolean;
   style?: ViewStyle;
+  // Smaller text/height for rows of buttons (profile headers)
+  compact?: boolean;
 }
 
 export default function Button({
@@ -25,6 +27,7 @@ export default function Button({
   loading = false,
   disabled = false,
   style,
+  compact = false,
 }: Props) {
   const isDisabled = disabled || loading;
 
@@ -36,6 +39,7 @@ export default function Button({
         variant === "secondary" && styles.secondary,
         variant === "outline" && styles.outline,
         isDisabled && styles.disabled,
+        compact && styles.compact,
         style,
       ]}
       onPress={onPress}
@@ -52,6 +56,7 @@ export default function Button({
             styles.text,
             variant === "outline" && styles.outlineText,
             variant === "secondary" && styles.secondaryText,
+            compact && styles.compactText,
           ]}
         >
           {title}
@@ -81,6 +86,15 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.5,
+  },
+  compact: {
+    paddingVertical: 0,
+    paddingHorizontal: 12,
+    minHeight: 38,
+  },
+  compactText: {
+    fontSize: fonts.small,
+    letterSpacing: 0,
   },
   text: {
     color: colors.background,

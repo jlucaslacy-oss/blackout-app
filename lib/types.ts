@@ -13,6 +13,8 @@ export interface Profile {
   follower_count: number;
   following_count: number;
   created_at: string;
+  // Set when the person is verified as real (admin or selfie check)
+  verified_at?: string | null;
 }
 
 export interface Peda {
@@ -42,6 +44,12 @@ export interface NearbyPeda {
   lat: number;
   lng: number;
   emoji: string;
+  kind?: string;
+  // supabase-hosts.sql
+  featured?: boolean;
+  featured_until?: string | null;
+  host_name?: string | null;
+  host_category?: string | null;
 }
 
 export interface PedaAttendee {

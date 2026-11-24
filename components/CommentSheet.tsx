@@ -12,18 +12,67 @@ import {
   Dimensions,
   Alert,
   ActivityIndicator,
+  useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { supabase } from "../lib/supabase";
+import { PROFILE_COLUMNS } from "../lib/profilePrivacy";
 import { Comment, Profile } from "../lib/types";
 import { notify } from "../lib/notifications";
 import Avatar from "./Avatar";
 import { colors, spacing, fonts, radii } from "./theme";
+import { defineStrings, timeAgo } from "../lib/i18n";
+import { goToTab } from "../lib/nav";
 
-const SHEET_HEIGHT = Dimensions.get("window").height * 0.6;
+import { a11y } from "../lib/a11y";
+const t = defineStrings({
+  en: {
+    comment: "Comment",
+    delete: "Delete",
+    report: "Report",
+    cancel: "Cancel",
+    reportTitle: "Report comment",
+    reportWhy: "Why are you reporting this?",
+    inappropriate: "Inappropriate",
+    spam: "Spam",
+    error: "Oops",
+    reportFailed: "Couldn't send the report. Try again.",
+    thanks: "Thanks",
+    reportSent: "Your report was sent",
+    title: "Comments",
+    empty: "No comments yet",
+    sendFailed: "Couldn't send. Try again",
+    placeholder: "Add a comment...",
+    loadFailed: "Couldn't load comments",
+    tapRetry: "Tap to retry",
+    deleteFailed: "Couldn't delete the comment. Try again.",
+  },
+  es: {
+    comment: "Comentario",
+    delete: "Borrar",
+    report: "Reportar",
+    cancel: "Cancelar",
+    reportTitle: "Reportar comentario",
+    reportWhy: "¿Por qué quieres reportarlo?",
+    inappropriate: "Inapropiado",
+    spam: "Spam",
+    error: "Ups",
+    reportFailed: "No se pudo enviar el reporte. Inténtalo de nuevo.",
+    thanks: "Gracias",
+    reportSent: "Tu reporte fue enviado",
+    title: "Comentarios",
+    empty: "Aún no hay comentarios",
+    sendFailed: "No se pudo enviar. Inténtalo de nuevo",
+    placeholder: "Escribe un comentario...",
+    loadFailed: "No se pudieron cargar los comentarios",
+    tapRetry: "Toca para reintentar",
+    deleteFailed: "No se pudo borrar el comentario. Intenta de nuevo.",
+  },
+});
+
 
 interface Props {
   postId: string | null;
@@ -32,20 +81,11 @@ interface Props {
   onClose: () => void;
   onCommentAdded?: () => void;
   onCommentDeleted?: () => void;
+  // Real number of comments after every load, so the parent's counter never drifts
+  onCountChange?: (postId: string, count: number) => void;
   // Called before navigating to a profile so the parent can also close any
   // fullscreen viewer Modal (otherwise the pushed screen renders behind it).
   onNavigateAway?: () => void;
-}
-
-function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "ahora";
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d`;
 }
 
 export default function CommentSheet({
@@ -55,10 +95,12 @@ export default function CommentSheet({
   onClose,
   onCommentAdded,
   onCommentDeleted,
+  onCountChange,
   onNavigateAway,
 }: Props) {
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(false);
@@ -67,13 +109,15 @@ export default function CommentSheet({
   const listRef = useRef<FlatList<Comment>>(null);
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  // Live height: follows the screen when an iPhone Duo is folded or unfolded
+  const { height: winH } = useWindowDimensions();
 
   const goToProfile = useCallback(
     (commentUserId: string) => {
       onClose();
       onNavigateAway?.();
       if (commentUserId === userId) {
-        router.push("/(tabs)/profile");
+        goToTab(router, "/(tabs)/profile");
       } else {
         router.push(`/user/${commentUserId}`);
       }
@@ -87,7 +131,7 @@ export default function CommentSheet({
         setUserId(user.id);
         const { data } = await supabase
           .from("profiles")
-          .select("*")
+          .select(PROFILE_COLUMNS)
           .eq("id", user.id)
           .single();
         if (data) setMyProfile(data as Profile);
@@ -97,18 +141,40 @@ export default function CommentSheet({
 
   const fetchComments = useCallback(async () => {
     if (!postId) return;
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("comments")
-      .select("*, profiles:user_id(*)")
+      .select(`*, profiles:user_id(${PROFILE_COLUMNS})`)
       .eq("post_id", postId)
       .order("created_at", { ascending: true });
-    if (data) setComments(data as Comment[]);
     setLoading(false);
-  }, [postId]);
+    if (error || !data) {
+      setLoadError(true);
+      return;
+    }
+    setLoadError(false);
+    setComments(data as Comment[]);
+    onCountChange?.(postId, data.length);
+  }, [postId, onCountChange]);
+
+  useEffect(() => {
+    if (!visible || !postId) return;
+    const channel = supabase
+      .channel(`comments-${postId}-${Date.now()}-${Math.random()}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "comments", filter: `post_id=eq.${postId}` },
+        () => fetchComments()
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [visible, postId, fetchComments]);
 
   useEffect(() => {
     if (visible && postId) {
       setLoading(true);
+      setLoadError(false);
       fetchComments();
     }
     if (!visible) {
@@ -179,51 +245,57 @@ export default function CommentSheet({
     const canDelete = isCommentOwner || isPostOwner;
 
     if (canDelete) {
-      Alert.alert("Comentario", undefined, [
+      Alert.alert(t("comment"), undefined, [
         {
-          text: "Borrar",
+          text: t("delete"),
           style: "destructive",
           onPress: async () => {
-            const { error } = await supabase
+            setComments((prev) => prev.filter((c) => c.id !== comment.id));
+            const { data, error } = await supabase
               .from("comments")
               .delete()
-              .eq("id", comment.id);
-            if (!error) onCommentDeleted?.();
+              .eq("id", comment.id)
+              .select("id");
+            if (error || !data || data.length === 0) {
+              Alert.alert(t("error"), t("deleteFailed"));
+            } else {
+              onCommentDeleted?.();
+            }
             fetchComments();
           },
         },
         ...(!isCommentOwner
           ? [
               {
-                text: "Reportar",
+                text: t("report"),
                 onPress: () => reportComment(comment.id),
               },
             ]
           : []),
-        { text: "Cancelar", style: "cancel" as const },
+        { text: t("cancel"), style: "cancel" as const },
       ]);
     } else {
-      Alert.alert("Reportar comentario", "¿Por qué quieres reportarlo?", [
-        { text: "Inapropiado", onPress: () => reportComment(comment.id) },
-        { text: "Spam", onPress: () => reportComment(comment.id) },
-        { text: "Cancelar", style: "cancel" },
+      Alert.alert(t("reportTitle"), t("reportWhy"), [
+        { text: t("inappropriate"), onPress: () => reportComment(comment.id, "inappropriate") },
+        { text: t("spam"), onPress: () => reportComment(comment.id, "spam") },
+        { text: t("cancel"), style: "cancel" },
       ]);
     }
   }
 
-  async function reportComment(commentId: string) {
+  async function reportComment(commentId: string, reason = "inappropriate") {
     if (!userId) return;
     const { error } = await supabase.from("reports").insert({
       reporter_id: userId,
       target_type: "comment",
       target_id: commentId,
-      reason: "inappropriate",
+      reason,
     });
     if (error) {
-      Alert.alert("Error", "No se pudo enviar el reporte. Inténtalo de nuevo.");
+      Alert.alert(t("error"), t("reportFailed"));
       return;
     }
-    Alert.alert("Gracias", "Tu reporte fue enviado");
+    Alert.alert(t("thanks"), t("reportSent"));
   }
 
   return (
@@ -242,13 +314,15 @@ export default function CommentSheet({
           activeOpacity={1}
           onPress={onClose}
         />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { height: winH * 0.6 }]}>
           <View style={styles.grabber} />
           <View style={styles.header}>
-            <Text style={styles.title}>Comentarios</Text>
+            <Text style={styles.title}>{t("title")}</Text>
             <TouchableOpacity
               onPress={onClose}
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessibilityRole="button"
+              accessibilityLabel={a11y("close")}
             >
               <Ionicons name="close" size={24} color={colors.text} />
             </TouchableOpacity>
@@ -290,6 +364,8 @@ export default function CommentSheet({
                   onPress={() => handleCommentMenu(item)}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   style={styles.commentMenuBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel={a11y("more")}
                 >
                   <Ionicons name="ellipsis-horizontal" size={16} color={colors.textMuted} />
                 </TouchableOpacity>
@@ -301,15 +377,25 @@ export default function CommentSheet({
                   color={colors.textMuted}
                   style={styles.loadingSpinner}
                 />
+              ) : loadError ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    setLoading(true);
+                    fetchComments();
+                  }}
+                >
+                  <Text style={styles.empty}>{t("loadFailed")}</Text>
+                  <Text style={styles.retry}>{t("tapRetry")}</Text>
+                </TouchableOpacity>
               ) : (
-                <Text style={styles.empty}>Aún no hay comentarios</Text>
+                <Text style={styles.empty}>{t("empty")}</Text>
               )
             }
           />
 
           {sendError && (
             <Text style={styles.sendError}>
-              No se pudo enviar. Inténtalo de nuevo
+              {t("sendFailed")}
             </Text>
           )}
 
@@ -322,11 +408,11 @@ export default function CommentSheet({
             <TextInput
               style={styles.input}
               value={text}
-              onChangeText={(t) => {
-                setText(t);
+              onChangeText={(value) => {
+                setText(value);
                 if (sendError) setSendError(false);
               }}
-              placeholder="Escribe un comentario..."
+              placeholder={t("placeholder")}
               placeholderTextColor={colors.textDim}
               multiline
               maxLength={500}
@@ -339,6 +425,8 @@ export default function CommentSheet({
                 (!text.trim() || sending) && styles.sendBtnDisabled,
               ]}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityRole="button"
+              accessibilityLabel={a11y("send")}
             >
               {sending ? (
                 <ActivityIndicator size="small" color={colors.background} />
@@ -363,8 +451,10 @@ const styles = StyleSheet.create({
     minHeight: 90,
     backgroundColor: "rgba(0,0,0,0.4)",
   },
+  // A definite height is required: the comment list is `flex: 1`, and inside
+  // a content-sized sheet it collapses to zero height (comments invisible).
+  // flexShrink lets the keyboard squeeze it while the backdrop keeps 90pt.
   sheet: {
-    maxHeight: SHEET_HEIGHT,
     flexShrink: 1,
     backgroundColor: colors.background,
     borderTopLeftRadius: 20,
@@ -427,6 +517,13 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: fonts.small,
     marginTop: 2,
+  },
+  retry: {
+    color: colors.textSecondary,
+    fontSize: fonts.caption,
+    fontWeight: "700",
+    textAlign: "center",
+    marginTop: spacing.xs,
   },
   empty: {
     color: colors.textDim,

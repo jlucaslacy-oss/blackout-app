@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { colors } from "./theme";
@@ -15,12 +16,17 @@ export default function Avatar({ username, avatarUrl, size = "md" }: Props) {
   const fontSize = px * 0.4;
   const initial = username && username !== "?" ? username[0].toUpperCase() : "";
 
-  if (avatarUrl) {
+  // A deleted or broken photo falls back to the initial instead of an empty circle
+  const [failed, setFailed] = useState<string | null>(null);
+
+  if (avatarUrl && failed !== avatarUrl) {
     return (
       <Image
         source={{ uri: avatarUrl }}
         style={[styles.image, { width: px, height: px, borderRadius: px / 2 }]}
         transition={200}
+        onError={() => setFailed(avatarUrl)}
+        accessibilityLabel={username}
       />
     );
   }

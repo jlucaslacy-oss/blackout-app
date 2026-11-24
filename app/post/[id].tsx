@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -13,12 +13,27 @@ import { Image } from "expo-image";
 import { VideoView, useVideoPlayer } from "expo-video";
 import * as Haptics from "expo-haptics";
 import { supabase } from "../../lib/supabase";
+import { PROFILE_COLUMNS } from "../../lib/profilePrivacy";
 import { Post } from "../../lib/types";
 import { notify } from "../../lib/notifications";
 import Avatar from "../../components/Avatar";
 import Button from "../../components/Button";
 import CommentSheet from "../../components/CommentSheet";
 import { colors, spacing, fonts } from "../../components/theme";
+import { defineStrings } from "../../lib/i18n";
+import { goToTab } from "../../lib/nav";
+
+import { a11y } from "../../lib/a11y";
+const t = defineStrings({
+  en: {
+    notFound: "This post isn't available anymore",
+    back: "Go back",
+  },
+  es: {
+    notFound: "Este post ya no está disponible",
+    back: "Volver",
+  },
+});
 
 const HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
@@ -37,6 +52,10 @@ export default function PostScreen() {
   const [notFound, setNotFound] = useState(false);
   const [myId, setMyId] = useState<string | null>(null);
   const [commentPostId, setCommentPostId] = useState<string | null>(null);
+  // Keep the counter equal to the real number of comments
+  const applyCommentCount = useCallback((id: string, count: number) => {
+    setPost((prev) => (prev && prev.id === id ? { ...prev, comment_count: count } : prev));
+  }, []);
 
   const fetchPost = useCallback(async () => {
     const {
@@ -46,7 +65,7 @@ export default function PostScreen() {
 
     const { data } = await supabase
       .from("posts")
-      .select("*, profiles(*), pedas:peda_id(is_private, expires_at)")
+      .select(`*, profiles(${PROFILE_COLUMNS}), pedas:peda_id(is_private, expires_at)`)
       .eq("id", postId)
       .eq("moderation_status", "approved")
       .maybeSingle();
@@ -59,8 +78,14 @@ export default function PostScreen() {
     // Same visibility rules as the feed/profile grids
     const now = new Date().toISOString();
     const peda = (data as any).pedas;
-    if (data.peda_id && (peda?.is_private || (peda?.expires_at && peda.expires_at < now))) {
+    if (data.peda_id && peda?.expires_at && peda.expires_at < now) {
       setNotFound(true);
+      return;
+    }
+    // Photos from a private event live inside the event (it checks who can
+    // see them), e.g. a like on your own photo from a private event
+    if (data.peda_id && peda?.is_private) {
+      router.replace(`/peda/${data.peda_id}`);
       return;
     }
 
@@ -76,14 +101,24 @@ export default function PostScreen() {
     }
 
     setPost({ ...(data as Post), liked_by_me: likedByMe });
-  }, [postId]);
+  }, [postId, router]);
 
   useEffect(() => {
     fetchPost().finally(() => setLoading(false));
   }, [fetchPost]);
 
+  const likeInFlight = useRef(false);
   async function toggleLike() {
-    if (!post) return;
+    if (!post || likeInFlight.current) return;
+    likeInFlight.current = true;
+    try {
+      await toggleLikeInner(post);
+    } finally {
+      likeInFlight.current = false;
+    }
+  }
+
+  async function toggleLikeInner(post: Post) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const wasLiked = !!post.liked_by_me;
     // Optimistic flip
@@ -130,10 +165,15 @@ export default function PostScreen() {
     }
   }
 
+  function goBack() {
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/feed");
+  }
+
   function goToAuthor() {
     if (!post) return;
     if (post.user_id === myId) {
-      router.push("/(tabs)/profile");
+      goToTab(router, "/(tabs)/profile");
     } else {
       router.push(`/user/${post.user_id}`);
     }
@@ -154,20 +194,22 @@ export default function PostScreen() {
       <SafeAreaView style={styles.container}>
         <TouchableOpacity
           style={styles.closeBtn}
-          onPress={() => router.back()}
+          onPress={goBack}
           hitSlop={HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel={a11y("close")}
         >
           <Ionicons name="close" size={28} color={colors.text} />
         </TouchableOpacity>
         <View style={styles.center}>
           <Ionicons name="image-outline" size={48} color={colors.textDimmer} />
           <Text style={styles.notFoundTitle}>
-            Este post ya no está disponible
+            {t("notFound")}
           </Text>
           <Button
-            title="Volver"
+            title={t("back")}
             variant="outline"
-            onPress={() => router.back()}
+            onPress={goBack}
             style={styles.backBtn}
           />
         </View>
@@ -190,7 +232,7 @@ export default function PostScreen() {
           />
           <Text style={styles.authorName}>{post.profiles?.username}</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={HIT_SLOP}>
+        <TouchableOpacity onPress={goBack} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel={a11y("close")}>
           <Ionicons name="close" size={28} color={colors.text} />
         </TouchableOpacity>
       </View>
@@ -222,15 +264,18 @@ export default function PostScreen() {
           )}
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.actionBtn}
-          onPress={() => setCommentPostId(post.id)}
-        >
-          <Ionicons name="chatbubble-outline" size={24} color={colors.text} />
-          {post.comment_count > 0 && (
-            <Text style={styles.actionCount}>{post.comment_count}</Text>
-          )}
-        </TouchableOpacity>
+        {/* Party photos have no comments: people talk with ⚡ or in person */}
+        {!post.peda_id && (
+          <TouchableOpacity
+            style={styles.actionBtn}
+            onPress={() => setCommentPostId(post.id)}
+          >
+            <Ionicons name="chatbubble-outline" size={24} color={colors.text} />
+            {post.comment_count > 0 && (
+              <Text style={styles.actionCount}>{post.comment_count}</Text>
+            )}
+          </TouchableOpacity>
+        )}
       </View>
 
       {post.caption ? (
@@ -243,10 +288,18 @@ export default function PostScreen() {
       ) : null}
 
       <CommentSheet
+        onCountChange={applyCommentCount}
         postId={commentPostId}
         postOwnerId={post.user_id}
         visible={!!commentPostId}
         onClose={() => setCommentPostId(null)}
+        onCommentDeleted={() => {
+          setPost((prev) =>
+            prev
+              ? { ...prev, comment_count: Math.max(0, prev.comment_count - 1) }
+              : prev
+          );
+        }}
         onCommentAdded={() => {
           setPost((prev) =>
             prev ? { ...prev, comment_count: prev.comment_count + 1 } : prev

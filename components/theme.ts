@@ -39,3 +39,9 @@ export const fonts = {
   title: 24,
   hero: 40,
 } as const;
+
+// Max width of single-column content (feed, party posts). On wide screens such
+// as the unfolded iPhone Duo, content is centered instead of stretched.
+export const layout = {
+  contentMaxWidth: 600,
+} as const;

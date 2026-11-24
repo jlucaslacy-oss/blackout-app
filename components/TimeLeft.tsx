@@ -1,17 +1,24 @@
 import { useEffect, useState } from "react";
 import { Text, StyleSheet } from "react-native";
 import { colors, fonts } from "./theme";
+import { defineStrings } from "../lib/i18n";
+
+const t = defineStrings({
+  en: { ended: "Ended", left: "{x} left" },
+  es: { ended: "Terminada", left: "Quedan {x}" },
+});
 
 interface Props {
   expiresAt: string;
 }
 
 function format(ms: number): string {
-  if (ms <= 0) return "Terminada";
+  if (ms <= 0) return t("ended");
   const h = Math.floor(ms / 3_600_000);
   const m = Math.floor((ms % 3_600_000) / 60_000);
-  if (h > 0) return `${h}h ${m}m`;
-  return `${m}m`;
+  // "27d left" reads better than "671h 34m"
+  const x = h >= 48 ? `${Math.floor(h / 24)}d` : h >= 24 ? `1d ${h - 24}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
+  return t("left", { x });
 }
 
 export default function TimeLeft({ expiresAt }: Props) {

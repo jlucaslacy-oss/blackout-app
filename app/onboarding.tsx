@@ -17,9 +17,11 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import * as Notifications from "expo-notifications";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
+import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as Contacts from "expo-contacts";
 import * as Haptics from "expo-haptics";
 import { decode } from "base64-arraybuffer";
+import { AppEventsLogger } from "react-native-fbsdk-next";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Image } from "expo-image";
@@ -31,24 +33,182 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { supabase } from "../lib/supabase";
+import { markAboutPhotosToAsk } from "../lib/profilePhotos";
+import { notify, registerPushToken } from "../lib/notifications";
 import { useProfile } from "../lib/ProfileContext";
 import Avatar from "../components/Avatar";
-import { colors, spacing, fonts, radii } from "../components/theme";
+import { colors, spacing, fonts, radii, layout } from "../components/theme";
+import {
+  defineStrings,
+  PHONE_COUNTRIES,
+  DEFAULT_PHONE_COUNTRY,
+} from "../lib/i18n";
+
+import { a11y } from "../lib/a11y";
+const t = defineStrings({
+  en: {
+    oops: "Oops",
+    error: "Oops",
+    tooYoungTitle: "Not yet",
+    tooYoungMsg: "Danzo is 18+ only. See you when you're old enough.",
+    saveFailedConnection: "Couldn't save. Check your connection and try again.",
+    noSession: "You're not signed in. Sign in again.",
+    saveFailed: "Couldn't save. Try again.",
+    photoUploadFailed: "Couldn't upload the photo. Try again.",
+    photoSaveFailed: "Couldn't save the photo. Try again.",
+    phoneSaveFailed: "Couldn't save your number. Try again or skip this step.",
+    contactsFailed: "Couldn't read your contacts. Try again.",
+    followFailed: "Couldn't send the request. Try again.",
+    profileCreateFailed: "Couldn't create your profile. Try again.",
+    profileUpdateFailed: "Couldn't update your profile. Try again.",
+    skip: "Skip for now",
+    continue: "Continue",
+    checking: "Checking...",
+    available: "Available",
+    taken: "That username is taken",
+    usernameRules:
+      "3-20 characters: lowercase letters, numbers, periods or underscores",
+    requested: "Requested",
+    follow: "Follow",
+    birthdayTitle: "When's your birthday?",
+    birthdaySubtitle: "Danzo is 18+ only",
+    termsTitle: "Terms of Use",
+    scrollHint: "Scroll to the end to accept",
+    accept: "Accept",
+    usernameTitle: "Pick a username",
+    usernameSubtitle: "It's how people find you on Danzo",
+    usernamePlaceholder: "yourusername",
+    profileTitle: "Show who you are",
+    profileSubtitle: "Add a profile photo so people know who to say hi to.",
+    profilePhotoLabel: "Profile photo",
+    photosRequired: "Add your profile photo to continue",
+    uploadingPhotos: "Uploading your photo...",
+    bioLabel: "Bio",
+    bioPlaceholder: "Tell us about yourself...",
+    phoneTitle: "Add your number",
+    phoneSubtitle: "So your friends can find you",
+    optional: "Optional",
+    changeCountryCode: "Change country code",
+    friendsTitle: "Find your friends",
+    friendsSubtitle: "People you might know on Danzo",
+    syncContacts: "Sync contacts",
+    noContactsAccess: "No access to contacts",
+    findFriends: "Find your friends",
+    connected: "Connected ✓",
+    connect: "Connect",
+    contactsConsentTitle: "Find friends from your contacts?",
+    contactsConsentMsg: "To show you which of your contacts are already on Danzo, the app will send the phone numbers in your contacts to our server. They're used only to find those matches: they aren't saved, shown to anyone or used for anything else.",
+    contactsConsentAllow: "Allow",
+    contactsConsentDeny: "Not now",
+    contactsNote: "Numbers are sent to our server only to find matches.",
+    searchPlaceholder: "Search users...",
+    fromContacts: "From your contacts",
+    noSearchResults: "Nobody by that name",
+    noSuggestions: "No suggestions yet",
+    notifTitle: "Don't miss a spark",
+    notifSubtitle: "Sparks, matches and who's out near you",
+    mockLiked: "is out near you",
+    mockFollowed: "sparked you back. Say hi!",
+    mockNewParty: "Someone sent a spark to your photo",
+    mock2m: "2m ago",
+    mock5m: "5m ago",
+    mockNow: "now",
+    enableNotifications: "Turn on notifications",
+  },
+  es: {
+    oops: "Ups",
+    error: "Ups",
+    tooYoungTitle: "Aún no",
+    tooYoungMsg:
+      "Danzo es solo para mayores de 18 años. Te esperamos cuando los cumplas.",
+    saveFailedConnection:
+      "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.",
+    noSession: "No hay una sesión activa. Inicia sesión de nuevo.",
+    saveFailed: "No se pudo guardar. Intenta de nuevo.",
+    photoUploadFailed: "No se pudo subir la foto. Intenta de nuevo.",
+    photoSaveFailed: "No se pudo guardar la foto. Intenta de nuevo.",
+    phoneSaveFailed:
+      "No se pudo guardar tu número. Inténtalo de nuevo u omite este paso.",
+    contactsFailed: "No se pudieron leer tus contactos. Intenta de nuevo.",
+    followFailed: "No se pudo enviar la solicitud. Intenta de nuevo.",
+    profileCreateFailed: "No se pudo crear tu perfil. Inténtalo de nuevo.",
+    profileUpdateFailed: "No se pudo actualizar tu perfil. Inténtalo de nuevo.",
+    skip: "Omitir por ahora",
+    continue: "Continuar",
+    checking: "Comprobando...",
+    available: "Disponible",
+    taken: "Ese usuario ya está ocupado",
+    usernameRules:
+      "3-20 caracteres: letras minúsculas, números, puntos o guiones bajos",
+    requested: "Solicitado",
+    follow: "Seguir",
+    birthdayTitle: "¿Cuándo naciste?",
+    birthdaySubtitle: "Danzo es solo para mayores de 18 años",
+    termsTitle: "Términos y condiciones",
+    scrollHint: "Desliza hasta el final para aceptar",
+    accept: "Aceptar",
+    usernameTitle: "Elige tu nombre de usuario",
+    usernameSubtitle: "Así te encontrará la gente en Danzo",
+    usernamePlaceholder: "tuusuario",
+    profileTitle: "Muestra quién eres",
+    profileSubtitle: "Agrega una foto de perfil para que sepan a quién saludar.",
+    profilePhotoLabel: "Foto de perfil",
+    photosRequired: "Agrega tu foto de perfil para continuar",
+    uploadingPhotos: "Subiendo tu foto...",
+    bioLabel: "Bio",
+    bioPlaceholder: "Cuéntanos de ti...",
+    phoneTitle: "Añade tu número",
+    phoneSubtitle: "Lo usamos para que tus amigos te encuentren",
+    optional: "Opcional",
+    changeCountryCode: "Cambiar código de país",
+    friendsTitle: "Encuentra a tus amigos",
+    friendsSubtitle: "Gente que podrías conocer en Danzo",
+    syncContacts: "Sincronizar contactos",
+    noContactsAccess: "Sin acceso a contactos",
+    findFriends: "Encuentra a tus amigos",
+    connected: "Conectado ✓",
+    connect: "Conectar",
+    contactsConsentTitle: "¿Buscar amigos en tus contactos?",
+    contactsConsentMsg: "Para mostrarte cuáles de tus contactos ya están en Danzo, la app enviará los números de teléfono de tus contactos a nuestro servidor. Solo se usan para encontrar esas coincidencias: no se guardan, no se muestran a nadie y no se usan para nada más.",
+    contactsConsentAllow: "Permitir",
+    contactsConsentDeny: "Ahora no",
+    contactsNote: "Los números se envían a nuestro servidor solo para buscar coincidencias.",
+    searchPlaceholder: "Buscar usuarios...",
+    fromContacts: "De tus contactos",
+    noSearchResults: "No encontramos a nadie con ese nombre",
+    noSuggestions: "Aún no hay sugerencias",
+    notifTitle: "Que no se te pase un spark",
+    notifSubtitle: "Sparks, matches y quién salió cerca de ti",
+    mockLiked: "salió cerca de ti",
+    mockFollowed: "te regresó el spark. ¡Salúdalo!",
+    mockNewParty: "Alguien le mandó un spark a tu foto",
+    mock2m: "hace 2m",
+    mock5m: "hace 5m",
+    mockNow: "ahora",
+    enableNotifications: "Permitir notificaciones",
+  },
+});
+
+// Example number shown in the phone field, per country code
+const PHONE_PLACEHOLDERS: Record<string, string> = {
+  "+1": "214 555 0123",
+  "+52": "55 1234 5678",
+};
 
 const TOTAL_STEPS = 7;
 const USERNAME_REGEX = /^[a-z0-9._]{3,20}$/;
 const HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
-const EULA_TEXT = `TERMS AND CONDITIONS OF USE — Blackout
+const EULA_TEXT = `TERMS AND CONDITIONS OF USE — Danzo
 
 1. ACCEPTANCE
-By using Blackout, you accept these terms. If you do not agree, do not use the app.
+By using Danzo, you accept these terms. If you do not agree, do not use the app.
 
 2. REQUIREMENTS
 You must be 18 years or older. By signing up, you confirm that you meet this requirement.
 
 3. CONTENT
-All uploaded content is ephemeral and is automatically deleted after 24 hours. You are responsible for the content you upload. The following is not permitted:
+Photos and videos posted inside a party are deleted automatically when the party ends. Posts on your profile stay until you delete them. You are responsible for the content you upload. The following is not permitted:
 - Sexually explicit content or nudity
 - Violence or threats
 - Harassment or bullying
@@ -56,10 +216,10 @@ All uploaded content is ephemeral and is automatically deleted after 24 hours. Y
 - Illegal content
 
 4. ZERO TOLERANCE POLICY
-Blackout has a zero tolerance policy toward objectionable or abusive content. Violations will result in immediate content removal and possible account suspension.
+Danzo has a zero tolerance policy toward objectionable or abusive content. Violations will result in immediate content removal and possible account suspension.
 
 5. PRIVACY
-Your location is used to show you nearby parties. We do not sell your data to third parties. Photos and videos are stored temporarily (24h) and then deleted.
+Your location is used to show you nearby parties. If you add your phone number or sync your contacts, we use them only to help friends find each other on Danzo. We do not sell your data to third parties. See the Privacy Policy for details.
 
 6. MODERATION
 We reserve the right to remove content and suspend accounts that violate these terms. Reports are reviewed within 24 hours.
@@ -71,9 +231,9 @@ You can delete your account at any time from your profile settings. All your dat
 We may modify these terms. We will notify you of significant changes.
 
 9. LIMITATION OF LIABILITY
-Blackout is not responsible for the actions of other users or the content they upload.
+Danzo is not responsible for the actions of other users or the content they upload.
 
-Last updated: June 2026`;
+Last updated: October 2026`;
 
 type UsernameStatus = "idle" | "invalid" | "checking" | "available" | "taken";
 type ContactsState = "idle" | "loading" | "connected" | "denied";
@@ -101,28 +261,37 @@ export default function OnboardingScreen() {
   const [loading, setLoading] = useState(false);
   const [myId, setMyId] = useState<string | null>(null);
 
-  // Step 1 — Edad
-  const [birthdate, setBirthdate] = useState(new Date(2000, 0, 1));
+  // Step 1 — Age
+  // Starts on today, not on an adult date, so everyone has to pick their own
+  const [birthdate, setBirthdate] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  });
+  const [birthdatePicked, setBirthdatePicked] = useState(false);
 
-  // Step 2 — Términos
+  // Step 2 — Terms
   const [eulaScrolled, setEulaScrolled] = useState(false);
   const [eulaContentHeight, setEulaContentHeight] = useState(0);
   const [eulaLayoutHeight, setEulaLayoutHeight] = useState(0);
 
-  // Step 3 — Usuario
+  // Step 3 — Username
   const [username, setUsername] = useState("");
   const [usernameStatus, setUsernameStatus] = useState<UsernameStatus>("idle");
   const usernameSeq = useRef(0);
 
-  // Step 4 — Nombre y foto
+  // Step 4 — Name and photo
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  // Picked but not uploaded yet: everything uploads on Continue
+  const [avatarLocal, setAvatarLocal] = useState<string | null>(null);
+  const [photosLoaded, setPhotosLoaded] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [bio, setBio] = useState("");
 
-  // Step 5 — Teléfono
+  // Step 5 — Phone
   const [phone, setPhone] = useState("");
+  const [countryCode, setCountryCode] = useState<string>(DEFAULT_PHONE_COUNTRY);
 
-  // Step 6 — Amigos
+  // Step 6 — Friends
   const [contactsState, setContactsState] = useState<ContactsState>("idle");
   const [contactMatches, setContactMatches] = useState<SuggestedUser[]>([]);
   const [suggested, setSuggested] = useState<SuggestedUser[]>([]);
@@ -133,9 +302,11 @@ export default function OnboardingScreen() {
   const searchSeq = useRef(0);
 
   // Progress bar
-  const progress = useSharedValue(1 / TOTAL_STEPS);
+  // 6 visible steps: step index 1 (Terms) is skipped
+  const visibleStep = (i: number) => (i <= 0 ? 1 : i);
+  const progress = useSharedValue(1 / (TOTAL_STEPS - 1));
   useEffect(() => {
-    progress.value = withTiming((stepIndex + 1) / TOTAL_STEPS, {
+    progress.value = withTiming(visibleStep(stepIndex) / (TOTAL_STEPS - 1), {
       duration: 300,
     });
   }, [stepIndex, progress]);
@@ -224,7 +395,9 @@ export default function OnboardingScreen() {
   }, [stepIndex, suggestedLoaded, myId]);
 
   function goBack() {
-    if (stepIndex > 0) setStepIndex(stepIndex - 1);
+    // Step 1 (Terms) is skipped: it was accepted on the login screen
+    if (stepIndex === 2) setStepIndex(0);
+    else if (stepIndex > 0) setStepIndex(stepIndex - 1);
   }
 
   function getAge(date: Date): number {
@@ -237,14 +410,11 @@ export default function OnboardingScreen() {
     return age;
   }
 
-  // --- Step 1: Edad ---
+  // --- Step 1: Age ---
   async function handleAgeNext() {
     const age = getAge(birthdate);
     if (age < 18) {
-      Alert.alert(
-        "Aún no",
-        "Blackout es solo para mayores de 18 años. Te esperamos cuando los cumplas."
-      );
+      Alert.alert(t("tooYoungTitle"), t("tooYoungMsg"));
       return;
     }
     setLoading(true);
@@ -254,19 +424,21 @@ export default function OnboardingScreen() {
     if (user) {
       const { error } = await supabase
         .from("profiles")
-        .update({ birthdate: birthdate.toISOString().split("T")[0] })
+        // The Terms were accepted on the login screen (required checkbox with
+        // links), so record it here instead of a second scroll-to-accept step
+        .update({ birthdate: birthdate.toISOString().split("T")[0], eula_accepted_at: new Date().toISOString() })
         .eq("id", user.id);
       if (error) {
         setLoading(false);
-        Alert.alert("Ups", "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.");
+        Alert.alert(t("oops"), t("saveFailedConnection"));
         return;
       }
     }
     setLoading(false);
-    setStepIndex(1);
+    setStepIndex(2);
   }
 
-  // --- Step 2: Términos ---
+  // --- Step 2: Terms ---
   function handleEulaScroll(event: any) {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
     const nearBottom =
@@ -286,7 +458,7 @@ export default function OnboardingScreen() {
         .eq("id", user.id);
       if (error) {
         setLoading(false);
-        Alert.alert("Ups", "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.");
+        Alert.alert(t("oops"), t("saveFailedConnection"));
         return;
       }
     }
@@ -294,7 +466,7 @@ export default function OnboardingScreen() {
     setStepIndex(2);
   }
 
-  // --- Step 3: Usuario ---
+  // --- Step 3: Username ---
   function onChangeUsername(value: string) {
     const clean = value
       .toLowerCase()
@@ -311,7 +483,7 @@ export default function OnboardingScreen() {
     } = await supabase.auth.getUser();
     if (!user) {
       setLoading(false);
-      Alert.alert("Ups", "No hay una sesión activa. Inicia sesión de nuevo.");
+      Alert.alert(t("oops"), t("noSession"));
       return;
     }
     const { error } = await supabase
@@ -323,15 +495,39 @@ export default function OnboardingScreen() {
       if (error.code === "23505") {
         setUsernameStatus("taken");
       } else {
-        Alert.alert("Ups", "No se pudo guardar. Intenta de nuevo.");
+        Alert.alert(t("oops"), t("saveFailed"));
       }
       return;
     }
     setStepIndex(3);
   }
 
-  // --- Step 4: Nombre y foto ---
-  async function pickAndUploadAvatar() {
+  // --- Step 4: Name and photo ---
+  // Someone who left halfway keeps what they already uploaded
+  useEffect(() => {
+    if (stepIndex !== 3 || photosLoaded) return;
+    let cancelled = false;
+    (async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user || cancelled) return;
+      const { data: me } = await supabase
+        .from("profiles")
+        .select("avatar_url, bio")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (cancelled) return;
+      if (me?.avatar_url) setAvatarUrl(me.avatar_url);
+      if (me?.bio) setBio((b) => b || me.bio);
+      setPhotosLoaded(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [stepIndex, photosLoaded]);
+
+  async function pickAvatar() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       allowsEditing: true,
@@ -339,76 +535,83 @@ export default function OnboardingScreen() {
       quality: 0.7,
     });
     if (result.canceled || !result.assets[0]) return;
+    setAvatarLocal(result.assets[0].uri);
+  }
 
-    setUploadingAvatar(true);
+  async function uploadAvatar(uri: string, userId: string): Promise<string | null> {
+    const fileName = `${userId}/avatar.jpg`;
+    // Re-encoded so the public file never carries the photo's GPS metadata
+    const clean = await manipulateAsync(uri, [{ resize: { width: 720 } }], {
+      compress: 0.8,
+      format: SaveFormat.JPEG,
+    });
+    const base64 = await FileSystem.readAsStringAsync(clean.uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    const { error: uploadError } = await supabase.storage
+      .from("avatars")
+      .upload(fileName, decode(base64), {
+        contentType: "image/jpeg",
+        upsert: true,
+      });
+    if (uploadError) return null;
+    const {
+      data: { publicUrl },
+    } = supabase.storage.from("avatars").getPublicUrl(fileName);
+    const newAvatarUrl = `${publicUrl}?t=${Date.now()}`;
+    const { error: updateError } = await supabase
+      .from("profiles")
+      .update({ avatar_url: newAvatarUrl })
+      .eq("id", userId);
+    return updateError ? null : newAvatarUrl;
+  }
+
+  const photosReady = photosLoaded && !!(avatarLocal || avatarUrl);
+
+  async function handleProfileNext() {
+    if (!photosReady || loading) return;
+    setLoading(true);
     try {
       const {
         data: { user },
       } = await supabase.auth.getUser();
       if (!user) {
-        setUploadingAvatar(false);
+        Alert.alert(t("oops"), t("noSession"));
         return;
       }
-
-      const uri = result.assets[0].uri;
-      const fileName = `${user.id}/avatar.jpg`;
-
-      const base64 = await FileSystem.readAsStringAsync(uri, {
-        encoding: FileSystem.EncodingType.Base64,
-      });
-
-      const { error: uploadError } = await supabase.storage
-        .from("avatars")
-        .upload(fileName, decode(base64), {
-          contentType: "image/jpeg",
-          upsert: true,
-        });
-
-      if (uploadError) {
-        Alert.alert("Ups", "No se pudo subir la foto. Intenta de nuevo.");
-        setUploadingAvatar(false);
-        return;
+      if (avatarLocal) {
+        setUploadStatus(t("uploadingPhotos"));
+        const url = await uploadAvatar(avatarLocal, user.id);
+        if (!url) {
+          Alert.alert(t("oops"), t("photoUploadFailed"));
+          return;
+        }
+        setAvatarUrl(url);
+        setAvatarLocal(null);
       }
-
-      const {
-        data: { publicUrl },
-      } = supabase.storage.from("avatars").getPublicUrl(fileName);
-
-      const newAvatarUrl = `${publicUrl}?t=${Date.now()}`;
-
-      const { error: updateError } = await supabase
-        .from("profiles")
-        .update({ avatar_url: newAvatarUrl })
-        .eq("id", user.id);
-
-      if (updateError) {
-        Alert.alert("Ups", "No se pudo guardar la foto. Intenta de nuevo.");
-      } else {
-        setAvatarUrl(newAvatarUrl);
+      // The 3 "about you" photos are asked for after their first event
+      await markAboutPhotosToAsk(user.id);
+      if (bio.trim()) {
+        await supabase.from("profiles").update({ bio: bio.trim() }).eq("id", user.id);
       }
+      setStepIndex(4);
     } catch {
-      Alert.alert("Ups", "No se pudo subir la foto. Intenta de nuevo.");
+      Alert.alert(t("oops"), t("photoUploadFailed"));
+    } finally {
+      setUploadStatus(null);
+      setLoading(false);
     }
-    setUploadingAvatar(false);
   }
 
-  async function handleProfileNext() {
-    setLoading(true);
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user && bio.trim()) {
-      await supabase
-        .from("profiles")
-        .update({ bio: bio.trim() })
-        .eq("id", user.id);
-    }
-    setLoading(false);
-    setStepIndex(4);
-  }
-
-  // --- Step 5: Teléfono ---
+  // --- Step 5: Phone ---
   const phoneValid = phone.length === 0 || phone.length === 10;
+  const countryFlag =
+    PHONE_COUNTRIES.find((c) => c.code === countryCode)?.flag ?? "";
+
+  function cycleCountry() {
+    const i = PHONE_COUNTRIES.findIndex((c) => c.code === countryCode);
+    setCountryCode(PHONE_COUNTRIES[(i + 1) % PHONE_COUNTRIES.length].code);
+  }
 
   async function handlePhoneNext() {
     if (!phoneValid) return;
@@ -420,11 +623,11 @@ export default function OnboardingScreen() {
       if (user) {
         const { error } = await supabase
           .from("profiles")
-          .update({ phone: `+52${phone}` })
+          .update({ phone: `${countryCode}${phone}` })
           .eq("id", user.id);
         if (error) {
           setLoading(false);
-          Alert.alert("Ups", "No se pudo guardar tu número. Inténtalo de nuevo u omite este paso.");
+          Alert.alert(t("oops"), t("phoneSaveFailed"));
           return;
         }
       }
@@ -433,7 +636,15 @@ export default function OnboardingScreen() {
     setStepIndex(5);
   }
 
-  // --- Step 6: Amigos ---
+  // --- Step 6: Friends ---
+  // App Store 5.1.2: explain the upload and get consent before reading contacts
+  function askContactsConsent() {
+    Alert.alert(t("contactsConsentTitle"), t("contactsConsentMsg"), [
+      { text: t("contactsConsentDeny"), style: "cancel" },
+      { text: t("contactsConsentAllow"), onPress: () => syncContacts() },
+    ]);
+  }
+
   async function syncContacts() {
     setContactsState("loading");
     try {
@@ -453,20 +664,28 @@ export default function OnboardingScreen() {
           if (digits.length < 10) continue;
           const last10 = digits.slice(-10);
           phoneVariants.add(last10);
-          phoneVariants.add(`+52${last10}`);
+          // Match profiles saved under either supported country code
+          for (const c of PHONE_COUNTRIES) {
+            phoneVariants.add(`${c.code}${last10}`);
+          }
         }
       }
 
       const matches: SuggestedUser[] = [];
       const seen = new Set<string>();
       for (const chunk of chunkArray([...phoneVariants], 200)) {
-        let query = supabase
-          .from("profiles")
-          .select("id, username, avatar_url, bio")
-          .in("phone", chunk);
-        if (myId) query = query.neq("id", myId);
-        const { data } = await query;
+        let { data, error } = await supabase.rpc("match_contact_phones", { phones: chunk });
+        if (error) {
+          // Older backend without the RPC
+          let query = supabase
+            .from("profiles")
+            .select("id, username, avatar_url, bio")
+            .in("phone", chunk);
+          if (myId) query = query.neq("id", myId);
+          ({ data } = await query);
+        }
         for (const row of (data ?? []) as SuggestedUser[]) {
+          if (row.id === myId) continue;
           if (!seen.has(row.id)) {
             seen.add(row.id);
             matches.push(row);
@@ -477,7 +696,7 @@ export default function OnboardingScreen() {
       setContactsState("connected");
     } catch {
       setContactsState("idle");
-      Alert.alert("Ups", "No se pudieron leer tus contactos. Intenta de nuevo.");
+      Alert.alert(t("oops"), t("contactsFailed"));
     }
   }
 
@@ -492,8 +711,10 @@ export default function OnboardingScreen() {
     });
     if (error) {
       setFollowed((prev) => ({ ...prev, [target.id]: false }));
-      Alert.alert("Error", "No se pudo enviar la solicitud. Intenta de nuevo.");
+      Alert.alert(t("error"), t("followFailed"));
+      return;
     }
+    notify(target.id, "follow_request");
   }
 
   // --- Step 7: Notificaciones + finish ---
@@ -501,7 +722,8 @@ export default function OnboardingScreen() {
     async (requestNotifications: boolean) => {
       if (requestNotifications && Platform.OS !== "web") {
         try {
-          await Notifications.requestPermissionsAsync();
+          const { status } = await Notifications.requestPermissionsAsync();
+          if (status === "granted") await registerPushToken();
         } catch {
           // Permission errors shouldn't block finishing onboarding
         }
@@ -512,7 +734,7 @@ export default function OnboardingScreen() {
         data: { user },
       } = await supabase.auth.getUser();
       if (!user) {
-        Alert.alert("Ups", "No hay una sesión activa. Inicia sesión de nuevo.");
+        Alert.alert(t("oops"), t("noSession"));
         setLoading(false);
         return;
       }
@@ -532,7 +754,7 @@ export default function OnboardingScreen() {
           eula_accepted_at: new Date().toISOString(),
         });
         if (insertErr) {
-          Alert.alert("Ups", "No se pudo crear tu perfil. Inténtalo de nuevo.");
+          Alert.alert(t("oops"), t("profileCreateFailed"));
           setLoading(false);
           return;
         }
@@ -542,20 +764,32 @@ export default function OnboardingScreen() {
           .update({ onboarding_completed: true })
           .eq("id", user.id);
         if (updateErr) {
-          Alert.alert(
-            "Ups",
-            "No se pudo actualizar tu perfil. Inténtalo de nuevo."
-          );
+          Alert.alert(t("oops"), t("profileUpdateFailed"));
           setLoading(false);
           return;
         }
       }
 
+      // Tells Meta ads a new account was created (aggregated measurement, no
+      // tracking prompt, no advertising ID). Lets campaigns optimize for signups.
+      try {
+        AppEventsLogger.logEvent(AppEventsLogger.AppEvents.CompletedRegistration, {
+          [AppEventsLogger.AppEventParams.RegistrationMethod]: "apple",
+        });
+      } catch {}
+
       await refreshProfile();
       setLoading(false);
-      router.replace("/(tabs)/feed");
+      // New people follow nobody yet: start on the map, on their location,
+      // zoomed to fit every event in their area
+      // The map asks for a rating after its signup question, only if they
+      // already sent a follow request here (otherwise their first follow asks)
+      router.replace({
+        pathname: "/(tabs)/map",
+        params: { welcome: "1", ...(Object.values(followed).some(Boolean) ? { askReview: "1" } : {}) },
+      });
     },
-    [username, birthdate, refreshProfile, router]
+    [username, birthdate, refreshProfile, router, followed]
   );
 
   // --- Shared chrome ---
@@ -563,7 +797,7 @@ export default function OnboardingScreen() {
     return (
       <View style={styles.header}>
         {stepIndex > 0 ? (
-          <TouchableOpacity onPress={goBack} hitSlop={HIT_SLOP}>
+          <TouchableOpacity onPress={goBack} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel={a11y("back")}>
             <Ionicons name="chevron-back" size={26} color={colors.text} />
           </TouchableOpacity>
         ) : (
@@ -605,7 +839,7 @@ export default function OnboardingScreen() {
             hitSlop={HIT_SLOP}
             style={styles.skipBtn}
           >
-            <Text style={styles.skipText}>Omitir por ahora</Text>
+            <Text style={styles.skipText}>{t("skip")}</Text>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -627,32 +861,27 @@ export default function OnboardingScreen() {
         return (
           <View style={styles.statusRow}>
             <ActivityIndicator size="small" color={colors.textMuted} />
-            <Text style={styles.statusTextMuted}>Comprobando...</Text>
+            <Text style={styles.statusTextMuted}>{t("checking")}</Text>
           </View>
         );
       case "available":
         return (
           <View style={styles.statusRow}>
             <Ionicons name="checkmark-circle" size={16} color={colors.accent} />
-            <Text style={styles.statusTextOk}>Disponible</Text>
+            <Text style={styles.statusTextOk}>{t("available")}</Text>
           </View>
         );
       case "taken":
         return (
           <View style={styles.statusRow}>
             <Ionicons name="close-circle" size={16} color={colors.error} />
-            <Text style={styles.statusTextError}>
-              Ese usuario ya está ocupado
-            </Text>
+            <Text style={styles.statusTextError}>{t("taken")}</Text>
           </View>
         );
       case "invalid":
         return (
           <View style={styles.statusRow}>
-            <Text style={styles.statusTextMuted}>
-              3-20 caracteres: letras minúsculas, números, puntos o guiones
-              bajos
-            </Text>
+            <Text style={styles.statusTextMuted}>{t("usernameRules")}</Text>
           </View>
         );
       default:
@@ -684,7 +913,7 @@ export default function OnboardingScreen() {
           <Text
             style={[styles.followBtnText, isFollowed && styles.followBtnTextDone]}
           >
-            {isFollowed ? "Solicitado" : "Seguir"}
+            {isFollowed ? t("requested") : t("follow")}
           </Text>
         </TouchableOpacity>
       </View>
@@ -697,30 +926,31 @@ export default function OnboardingScreen() {
       case 0:
         return (
           <View style={styles.stepContent}>
-            {renderTitle(
-              "¿Cuándo naciste?",
-              "Blackout es solo para mayores de 18 años"
-            )}
+            {renderTitle(t("birthdayTitle"), t("birthdaySubtitle"))}
             <View style={styles.centerFill}>
               <DateTimePicker
                 value={birthdate}
                 mode="date"
                 display="spinner"
-                onChange={(_, date) => date && setBirthdate(date)}
+                onChange={(_, date) => {
+                  if (!date) return;
+                  setBirthdate(date);
+                  setBirthdatePicked(true);
+                }}
                 maximumDate={new Date()}
                 minimumDate={new Date(1940, 0, 1)}
                 textColor={colors.text}
                 themeVariant="dark"
               />
             </View>
-            {renderFooter({ title: "Continuar", onPress: handleAgeNext })}
+            {renderFooter({ title: t("continue"), onPress: handleAgeNext, disabled: !birthdatePicked })}
           </View>
         );
 
       case 1:
         return (
           <View style={styles.stepContent}>
-            {renderTitle("Términos y condiciones")}
+            {renderTitle(t("termsTitle"))}
             <ScrollView
               style={styles.eulaScroll}
               onScroll={handleEulaScroll}
@@ -731,12 +961,10 @@ export default function OnboardingScreen() {
               <Text style={styles.eulaText}>{EULA_TEXT}</Text>
             </ScrollView>
             {!eulaScrolled && (
-              <Text style={styles.scrollHint}>
-                Desliza hasta el final para aceptar
-              </Text>
+              <Text style={styles.scrollHint}>{t("scrollHint")}</Text>
             )}
             {renderFooter({
-              title: "Aceptar",
+              title: t("accept"),
               onPress: handleEulaAccept,
               disabled: !eulaScrolled,
             })}
@@ -746,10 +974,7 @@ export default function OnboardingScreen() {
       case 2:
         return (
           <View style={styles.stepContent}>
-            {renderTitle(
-              "Elige tu nombre de usuario",
-              "Así te encontrará la gente en Blackout"
-            )}
+            {renderTitle(t("usernameTitle"), t("usernameSubtitle"))}
             <View style={styles.fieldWrap}>
               <View style={styles.inputPill}>
                 <Text style={styles.atPrefix}>@</Text>
@@ -757,7 +982,7 @@ export default function OnboardingScreen() {
                   style={styles.input}
                   value={username}
                   onChangeText={onChangeUsername}
-                  placeholder="tuusuario"
+                  placeholder={t("usernamePlaceholder")}
                   placeholderTextColor={colors.textDim}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -769,7 +994,7 @@ export default function OnboardingScreen() {
             </View>
             <View style={styles.flexSpacer} />
             {renderFooter({
-              title: "Continuar",
+              title: t("continue"),
               onPress: handleUsernameNext,
               disabled: usernameStatus !== "available",
             })}
@@ -779,22 +1004,27 @@ export default function OnboardingScreen() {
       case 3:
         return (
           <View style={styles.stepContent}>
-            {renderTitle("Añade tu nombre y foto", "Puedes cambiar esto después.")}
+            {renderTitle(t("profileTitle"), t("profileSubtitle"))}
+            <ScrollView
+              style={styles.flex}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
             <View style={styles.avatarSection}>
               <TouchableOpacity
-                onPress={pickAndUploadAvatar}
+                onPress={pickAvatar}
                 activeOpacity={0.8}
-                disabled={uploadingAvatar}
+                disabled={loading}
+                accessibilityRole="button"
+                accessibilityLabel={t("profilePhotoLabel")}
               >
                 <View style={styles.avatarCircle}>
-                  {avatarUrl ? (
+                  {avatarLocal || avatarUrl ? (
                     <Image
-                      source={{ uri: avatarUrl }}
+                      source={{ uri: avatarLocal ?? avatarUrl! }}
                       style={styles.avatarImage}
                       transition={200}
                     />
-                  ) : uploadingAvatar ? (
-                    <ActivityIndicator color={colors.textMuted} />
                   ) : (
                     <Ionicons
                       name="person"
@@ -804,18 +1034,23 @@ export default function OnboardingScreen() {
                   )}
                 </View>
                 <View style={styles.avatarPlusChip}>
-                  <Ionicons name="add" size={16} color={colors.background} />
+                  <Ionicons
+                    name={avatarLocal || avatarUrl ? "pencil" : "add"}
+                    size={avatarLocal || avatarUrl ? 13 : 16}
+                    color={colors.background}
+                  />
                 </View>
               </TouchableOpacity>
+              <Text style={styles.avatarCaption}>{t("profilePhotoLabel")}</Text>
             </View>
             <View style={styles.fieldWrap}>
-              <Text style={styles.fieldLabel}>Bio</Text>
+              <Text style={styles.fieldLabel}>{t("bioLabel")}</Text>
               <View style={styles.inputPill}>
                 <TextInput
                   style={styles.input}
                   value={bio}
                   onChangeText={setBio}
-                  placeholder="Cuéntanos de ti..."
+                  placeholder={t("bioPlaceholder")}
                   placeholderTextColor={colors.textDim}
                   maxLength={150}
                 />
@@ -828,11 +1063,14 @@ export default function OnboardingScreen() {
                 )}
               </View>
             </View>
-            <View style={styles.flexSpacer} />
+            </ScrollView>
+            <Text style={styles.photosNotice}>
+              {uploadStatus ?? (photosReady ? " " : t("photosRequired"))}
+            </Text>
             {renderFooter({
-              title: "Continuar",
+              title: t("continue"),
               onPress: handleProfileNext,
-              onSkip: () => setStepIndex(4),
+              disabled: !photosReady,
             })}
           </View>
         );
@@ -840,21 +1078,27 @@ export default function OnboardingScreen() {
       case 4:
         return (
           <View style={styles.stepContent}>
-            {renderTitle(
-              "Añade tu número",
-              "Lo usamos para que tus amigos te encuentren"
-            )}
+            {renderTitle(t("phoneTitle"), t("phoneSubtitle"))}
             <View style={styles.fieldWrap}>
-              <Text style={styles.fieldLabel}>Opcional</Text>
+              <Text style={styles.fieldLabel}>{t("optional")}</Text>
               <View style={styles.inputPill}>
-                <View style={styles.countryChip}>
-                  <Text style={styles.countryChipText}>🇲🇽 +52</Text>
-                </View>
+                <TouchableOpacity
+                  style={styles.countryChip}
+                  onPress={cycleCountry}
+                  hitSlop={HIT_SLOP}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("changeCountryCode")}
+                >
+                  <Text style={styles.countryChipText}>
+                    {countryFlag} {countryCode}
+                  </Text>
+                </TouchableOpacity>
                 <TextInput
                   style={styles.input}
                   value={phone}
                   onChangeText={(v) => setPhone(v.replace(/\D/g, "").slice(0, 10))}
-                  placeholder="55 1234 5678"
+                  placeholder={PHONE_PLACEHOLDERS[countryCode] ?? PHONE_PLACEHOLDERS["+1"]}
                   placeholderTextColor={colors.textDim}
                   keyboardType="number-pad"
                   maxLength={10}
@@ -870,7 +1114,7 @@ export default function OnboardingScreen() {
             </View>
             <View style={styles.flexSpacer} />
             {renderFooter({
-              title: "Continuar",
+              title: t("continue"),
               onPress: handlePhoneNext,
               disabled: !phoneValid,
               onSkip: () => setStepIndex(5),
@@ -886,38 +1130,38 @@ export default function OnboardingScreen() {
           : [...contactMatches, ...suggested.filter((s) => !matchIds.has(s.id))];
         return (
           <View style={styles.stepContent}>
-            {renderTitle(
-              "Encuentra a tus amigos",
-              "Gente que podrías conocer en Blackout"
-            )}
+            {renderTitle(t("friendsTitle"), t("friendsSubtitle"))}
 
             <View style={styles.contactsCard}>
               <View style={styles.contactsIconWrap}>
                 <Ionicons name="people" size={22} color={colors.text} />
               </View>
               <View style={styles.contactsInfo}>
-                <Text style={styles.contactsTitle}>Sincronizar contactos</Text>
+                <Text style={styles.contactsTitle}>{t("syncContacts")}</Text>
                 <Text style={styles.contactsSub}>
                   {contactsState === "denied"
-                    ? "Sin acceso a contactos"
-                    : "Encuentra a tus amigos"}
+                    ? t("noContactsAccess")
+                    : t("findFriends")}
                 </Text>
+                {contactsState !== "connected" && (
+                  <Text style={styles.contactsNote}>{t("contactsNote")}</Text>
+                )}
               </View>
               {contactsState === "connected" ? (
                 <View style={styles.connectedChip}>
-                  <Text style={styles.connectedChipText}>Conectado ✓</Text>
+                  <Text style={styles.connectedChipText}>{t("connected")}</Text>
                 </View>
               ) : (
                 <TouchableOpacity
                   style={styles.connectBtn}
-                  onPress={syncContacts}
+                  onPress={askContactsConsent}
                   disabled={contactsState === "loading"}
                   activeOpacity={0.8}
                 >
                   {contactsState === "loading" ? (
                     <ActivityIndicator size="small" color={colors.background} />
                   ) : (
-                    <Text style={styles.connectBtnText}>Conectar</Text>
+                    <Text style={styles.connectBtnText}>{t("connect")}</Text>
                   )}
                 </TouchableOpacity>
               )}
@@ -929,7 +1173,7 @@ export default function OnboardingScreen() {
                 style={styles.input}
                 value={search}
                 onChangeText={setSearch}
-                placeholder="Buscar usuarios..."
+                placeholder={t("searchPlaceholder")}
                 placeholderTextColor={colors.textDim}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -943,21 +1187,21 @@ export default function OnboardingScreen() {
               style={styles.userList}
               ListHeaderComponent={
                 !showingSearch && contactMatches.length > 0 ? (
-                  <Text style={styles.sectionLabel}>De tus contactos</Text>
+                  <Text style={styles.sectionLabel}>{t("fromContacts")}</Text>
                 ) : null
               }
               ListEmptyComponent={
                 <Text style={styles.emptyList}>
                   {showingSearch
-                    ? "No encontramos a nadie con ese nombre"
-                    : "Aún no hay sugerencias"}
+                    ? t("noSearchResults")
+                    : t("noSuggestions")}
                 </Text>
               }
               keyboardShouldPersistTaps="handled"
             />
 
             {renderFooter({
-              title: "Continuar",
+              title: t("continue"),
               onPress: () => setStepIndex(6),
               onSkip: () => setStepIndex(6),
             })}
@@ -968,30 +1212,25 @@ export default function OnboardingScreen() {
       case 6:
         return (
           <View style={styles.stepContent}>
-            {renderTitle(
-              "¡No te pierdas nada!",
-              "Likes, seguidores y pedas cerca de ti"
-            )}
+            {renderTitle(t("notifTitle"), t("notifSubtitle"))}
             <View style={styles.centerFill} pointerEvents="none">
               <View style={styles.mockStack}>
                 <View style={[styles.mockCard, styles.mockCardBack]}>
                   <View style={styles.mockAvatar} />
                   <View style={styles.mockTextWrap}>
                     <Text style={styles.mockText} numberOfLines={1}>
-                      <Text style={styles.mockBold}>leo</Text> le dio like a tu
-                      foto
+                      <Text style={styles.mockBold}>leo</Text> {t("mockLiked")}
                     </Text>
-                    <Text style={styles.mockTime}>hace 2m</Text>
+                    <Text style={styles.mockTime}>{t("mock2m")}</Text>
                   </View>
                 </View>
                 <View style={[styles.mockCard, styles.mockCardMid]}>
                   <View style={styles.mockAvatar} />
                   <View style={styles.mockTextWrap}>
                     <Text style={styles.mockText} numberOfLines={1}>
-                      <Text style={styles.mockBold}>sant</Text> empezó a
-                      seguirte
+                      <Text style={styles.mockBold}>sant</Text> {t("mockFollowed")}
                     </Text>
-                    <Text style={styles.mockTime}>hace 5m</Text>
+                    <Text style={styles.mockTime}>{t("mock5m")}</Text>
                   </View>
                 </View>
                 <View style={[styles.mockCard, styles.mockCardFront]}>
@@ -1000,15 +1239,15 @@ export default function OnboardingScreen() {
                   </View>
                   <View style={styles.mockTextWrap}>
                     <Text style={styles.mockText} numberOfLines={1}>
-                      Peda nueva cerca de ti ⚡
+                      {t("mockNewParty")}
                     </Text>
-                    <Text style={styles.mockTime}>ahora</Text>
+                    <Text style={styles.mockTime}>{t("mockNow")}</Text>
                   </View>
                 </View>
               </View>
             </View>
             {renderFooter({
-              title: "Permitir notificaciones",
+              title: t("enableNotifications"),
               onPress: () => finishOnboarding(true),
               onSkip: () => finishOnboarding(false),
             })}
@@ -1065,6 +1304,10 @@ const styles = StyleSheet.create({
   },
   stepContent: {
     flex: 1,
+    // Centered column on wide screens (unfolded iPhone Duo)
+    width: "100%",
+    maxWidth: layout.contentMaxWidth,
+    alignSelf: "center",
     paddingHorizontal: spacing.xxl,
     paddingTop: spacing.xxxl,
   },
@@ -1211,6 +1454,18 @@ const styles = StyleSheet.create({
     width: "100%",
     height: "100%",
   },
+  avatarCaption: {
+    color: colors.textMuted,
+    fontSize: fonts.caption,
+    marginTop: spacing.sm,
+    textAlign: "center",
+  },
+  photosNotice: {
+    color: colors.textMuted,
+    fontSize: fonts.caption,
+    textAlign: "center",
+    paddingTop: spacing.sm,
+  },
   avatarPlusChip: {
     position: "absolute",
     bottom: 4,
@@ -1264,6 +1519,11 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: fonts.caption,
     marginTop: 2,
+  },
+  contactsNote: {
+    color: colors.textDim,
+    fontSize: 11,
+    marginTop: 4,
   },
   connectBtn: {
     backgroundColor: colors.accent,

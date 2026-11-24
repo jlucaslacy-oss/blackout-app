@@ -9,6 +9,8 @@ import {
   Alert,
   Modal,
   RefreshControl,
+  ActivityIndicator,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -30,17 +32,128 @@ import Animated, {
   runOnJS,
 } from "react-native-reanimated";
 import { supabase } from "../../lib/supabase";
+import { askForReviewSoon } from "../../lib/review";
+import { PROFILE_COLUMNS, myBlockedUsers, setBlocked } from "../../lib/profilePrivacy";
 import { Profile, Post, FollowStatus } from "../../lib/types";
 import { notify } from "../../lib/notifications";
+import { addRecentUser } from "../../lib/recents";
 import Avatar from "../../components/Avatar";
 import Button from "../../components/Button";
 import CommentSheet from "../../components/CommentSheet";
 import PinchZoom from "../../components/PinchZoom";
 import { colors, spacing, fonts, radii } from "../../components/theme";
+import { defineStrings } from "../../lib/i18n";
+import { goToTab, goBack } from "../../lib/nav";
+import { startConversation } from "../../lib/messages";
+import { FEATURES } from "../../lib/features";
+import { sparkState } from "../../lib/sparks";
+import { PublicHost, UpcomingEvent, categoryIcon, categoryLabel, formatStart, hostFor, hostUpcoming } from "../../lib/hosts";
 
-const { width, height: SCREEN_HEIGHT } = Dimensions.get("window");
+import { a11y } from "../../lib/a11y";
+import { VerifiedBadge } from "../../components/VerifiedBadge";
+const ht = defineStrings({
+  en: { upcoming: "Events", going: (p) => (p.n === 1 ? "1 going" : `${p.n} going`), live: "Live now" },
+  es: { upcoming: "Eventos", going: (p) => (p.n === 1 ? "1 va" : `${p.n} van`), live: "En vivo" },
+});
+
+const t = defineStrings({
+  en: {
+    viewComments: (p) => (p.n === 1 ? "View 1 comment" : `View all ${p.n} comments`),
+    error: "Oops",
+    requestFailed: "Couldn't send the request. Try again.",
+    genericFailed: "Couldn't do that. Try again.",
+    blocked: "Blocked",
+    youBlocked: "You blocked {username}",
+    unblocked: "Unblocked",
+    youUnblocked: "You unblocked {username}",
+    reportUser: "Report user",
+    message: "Message",
+    noPosts: "No posts yet",
+    cantMessageTitle: "Can't message",
+    cantMessage: "You can message each other while you both follow each other.",
+    reportWhy: "Why are you reporting this person?",
+    reasonInappropriate: "Inappropriate content",
+    reasonSpam: "Spam",
+    reasonHarassment: "Harassment",
+    reasonUnderage: "Underage",
+    cancel: "Cancel",
+    thanks: "Thanks",
+    reportReceived: "Your report was sent",
+    user: "User",
+    unblock: "Unblock",
+    report: "Report",
+    block: "Block",
+    blockUser: "Block user",
+    blockConfirm: "Block {username}? They won't be able to see your profile or contact you.",
+    followers: "Followers",
+    following: "Following",
+    unblockConfirm: "Unblock {username}?",
+    unfollow: "Unfollow",
+    unfollowConfirm: "Unfollow {username}?",
+    requested: "Requested",
+    cancelRequest: "Cancel request",
+    cancelRequestConfirm: "Cancel your follow request?",
+    no: "No",
+    yesCancel: "Yes, cancel",
+    follow: "Follow",
+    posts: "Posts",
+    userBlocked: "User blocked",
+    blockedSubtext: "You can't see this user's content",
+    privateAccount: "Private account",
+    privateSubtext: "Follow them to see their posts",
+    comment: "Comment",
+    noOneYet: "No one here yet",
+  },
+  es: {
+    viewComments: (p) => (p.n === 1 ? "Ver 1 comentario" : `Ver los ${p.n} comentarios`),
+    error: "Ups",
+    requestFailed: "No se pudo enviar la solicitud. Intenta de nuevo.",
+    genericFailed: "No se pudo completar. Intenta de nuevo.",
+    blocked: "Bloqueado",
+    youBlocked: "Bloqueaste a {username}",
+    unblocked: "Desbloqueado",
+    youUnblocked: "Desbloqueaste a {username}",
+    reportUser: "Reportar usuario",
+    message: "Mensaje",
+    noPosts: "Aún no hay fotos",
+    cantMessageTitle: "No se puede enviar",
+    cantMessage: "Se pueden escribir mientras los dos se sigan.",
+    reportWhy: "¿Por qué quieres reportar a esta persona?",
+    reasonInappropriate: "Contenido inapropiado",
+    reasonSpam: "Spam",
+    reasonHarassment: "Acoso",
+    reasonUnderage: "Menor de edad",
+    cancel: "Cancelar",
+    thanks: "Gracias",
+    reportReceived: "Recibimos tu reporte",
+    user: "Usuario",
+    unblock: "Desbloquear",
+    report: "Reportar",
+    block: "Bloquear",
+    blockUser: "Bloquear usuario",
+    blockConfirm: "¿Bloquear a {username}? No podrá ver tu perfil ni contactarte.",
+    followers: "Seguidores",
+    following: "Siguiendo",
+    unblockConfirm: "¿Desbloquear a {username}?",
+    unfollow: "Dejar de seguir",
+    unfollowConfirm: "¿Dejar de seguir a {username}?",
+    requested: "Solicitado",
+    cancelRequest: "Cancelar solicitud",
+    cancelRequestConfirm: "¿Cancelar la solicitud para seguir?",
+    no: "No",
+    yesCancel: "Sí, cancelar",
+    follow: "Seguir",
+    posts: "Posts",
+    userBlocked: "Usuario bloqueado",
+    blockedSubtext: "No puedes ver el contenido de este usuario",
+    privateAccount: "Cuenta privada",
+    privateSubtext: "Sigue a esta persona para ver sus fotos",
+    comment: "Comentar",
+    noOneYet: "Aún no hay nadie",
+  },
+});
+
 const GRID_GAP = 1;
-const GRID_SIZE = (width - GRID_GAP * 2) / 3;
 const HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 function SkeletonPulse({ style }: { style?: object | object[] }) {
@@ -68,13 +181,34 @@ function ViewerVideoPlayer({ uri, active }: { uri: string; active: boolean }) {
 }
 
 export default function UserProfileScreen() {
+  // Live window size: changes when an iPhone Duo is folded or unfolded.
+  // Wide screens get a 4-column grid.
+  const { width: winW, height: screenHeight } = useWindowDimensions();
+  const gridCols = winW >= 600 ? 4 : 3;
+  const gridSize = (winW - GRID_GAP * (gridCols - 1)) / gridCols;
+  const pagerRef = useRef<FlatList<Post>>(null);
   const { id: targetUserId } = useLocalSearchParams<{ id: string }>();
+  const [host, setHost] = useState<PublicHost | null>(null);
+  const [hostEvents, setHostEvents] = useState<UpcomingEvent[]>([]);
+  useEffect(() => {
+    if (!targetUserId) return;
+    hostFor(targetUserId).then((h) => {
+      setHost(h);
+      if (h) hostUpcoming(targetUserId).then(setHostEvents);
+    });
+  }, [targetUserId]);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
   const [myId, setMyId] = useState<string | null>(null);
   const [followStatus, setFollowStatus] = useState<FollowStatus | null>(null);
+  // Do they follow me back? Direct messages need both follows.
+  const [followsMe, setFollowsMe] = useState(false);
+  // A ⚡ from them (24h) or a match unlocks their photos without following
+  const [sparkUnlocked, setSparkUnlocked] = useState(false);
+  const [matched, setMatched] = useState(false);
+  const [openingChat, setOpeningChat] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [isBlocked, setIsBlocked] = useState(false);
@@ -84,7 +218,18 @@ export default function UserProfileScreen() {
   const [followListLoading, setFollowListLoading] = useState(false);
   const [viewerVisible, setViewerVisible] = useState(false);
   const [viewerIndex, setViewerIndex] = useState(0);
+  const viewerIndexRef = useRef(0);
+  viewerIndexRef.current = viewerIndex;
+  useEffect(() => {
+    pagerRef.current?.scrollToOffset({ offset: viewerIndexRef.current * winW, animated: false });
+  }, [winW]);
   const [commentPostId, setCommentPostId] = useState<string | null>(null);
+  // Keep every on-screen counter equal to the real number of comments
+  const applyCommentCount = useCallback((postId: string, count: number) => {
+    setPosts((prev) =>
+      prev.map((p) => (p.id === postId && p.comment_count !== count ? { ...p, comment_count: count } : p))
+    );
+  }, []);
   const [pagerLocked, setPagerLocked] = useState(false);
   const likeInFlight = useRef<Set<string>>(new Set());
   const swipeY = useSharedValue(0);
@@ -93,10 +238,14 @@ export default function UserProfileScreen() {
   const fetchProfile = useCallback(async () => {
     const { data } = await supabase
       .from("profiles")
-      .select("*")
+      .select(PROFILE_COLUMNS)
       .eq("id", targetUserId)
       .single();
-    if (data) setProfile(data as Profile);
+    if (data) {
+      setProfile(data as Profile);
+      const p = data as Profile;
+      addRecentUser({ id: p.id, username: p.username, avatar_url: p.avatar_url });
+    }
   }, [targetUserId]);
 
   const fetchFollowStatus = useCallback(async () => {
@@ -106,16 +255,7 @@ export default function UserProfileScreen() {
     if (!user) return;
     setMyId(user.id);
 
-    const { data: myProfile } = await supabase
-      .from("profiles")
-      .select("blocked_users")
-      .eq("id", user.id)
-      .single();
-    if (myProfile) {
-      setIsBlocked(
-        (myProfile.blocked_users as string[])?.includes(targetUserId) ?? false
-      );
-    }
+    setIsBlocked((await myBlockedUsers(user.id)).includes(targetUserId));
 
     const { data } = await supabase
       .from("follows")
@@ -125,12 +265,34 @@ export default function UserProfileScreen() {
       .maybeSingle();
 
     setFollowStatus(data ? (data.status as FollowStatus) : null);
+
+    const { data: back } = await supabase
+      .from("follows")
+      .select("status")
+      .eq("follower_id", targetUserId)
+      .eq("following_id", user.id)
+      .maybeSingle();
+    setFollowsMe(back?.status === "accepted");
+
+    const state = await sparkState(targetUserId);
+    setMatched(!!state?.matched);
+    setSparkUnlocked(!!state?.matched || !!state?.incoming_spark);
   }, [targetUserId]);
+
+  async function openChat() {
+    if (openingChat) return;
+    setOpeningChat(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const conversationId = await startConversation(targetUserId);
+    setOpeningChat(false);
+    if (conversationId) router.push(`/messages/${conversationId}`);
+    else Alert.alert(t("cantMessageTitle"), t("cantMessage"));
+  }
 
   const fetchPosts = useCallback(async () => {
     const { data } = await supabase
       .from("posts")
-      .select("*, profiles(*), pedas:peda_id(is_private, expires_at)")
+      .select(`*, profiles(${PROFILE_COLUMNS}), pedas:peda_id(is_private, expires_at)`)
       .eq("user_id", targetUserId)
       .eq("moderation_status", "approved")
       .order("created_at", { ascending: false });
@@ -216,13 +378,26 @@ export default function UserProfileScreen() {
     const prevStatus = followStatus;
     // Optimistic: accounts are request-based, so the follow lands as pending
     setFollowStatus("pending");
-    const { error } = await supabase.from("follows").insert({
+    let { error } = await supabase.from("follows").insert({
       follower_id: myId,
       following_id: targetUserId,
     });
+    if (error?.code === "23505") {
+      // A stale row (e.g. a previously declined request) blocks the unique
+      // pair: remove our own row and ask again.
+      await supabase
+        .from("follows")
+        .delete()
+        .eq("follower_id", myId)
+        .eq("following_id", targetUserId);
+      ({ error } = await supabase.from("follows").insert({
+        follower_id: myId,
+        following_id: targetUserId,
+      }));
+    }
     if (error) {
       setFollowStatus(prevStatus);
-      Alert.alert("Error", "No se pudo enviar la solicitud. Intenta de nuevo.");
+      Alert.alert(t("error"), t("requestFailed"));
       return;
     }
     // If the DB auto-accepted (public account), reflect it and bump the count
@@ -239,6 +414,7 @@ export default function UserProfileScreen() {
       );
     }
     notify(targetUserId, "follow_request");
+    askForReviewSoon();
   }
 
   async function unfollow() {
@@ -266,26 +442,14 @@ export default function UserProfileScreen() {
           prev ? { ...prev, follower_count: prev.follower_count + 1 } : null
         );
       }
-      Alert.alert("Error", "No se pudo completar. Intenta de nuevo.");
+      Alert.alert(t("error"), t("genericFailed"));
     }
   }
 
   async function blockUser() {
     if (!myId) return;
-    const { data: myProfile } = await supabase
-      .from("profiles")
-      .select("blocked_users")
-      .eq("id", myId)
-      .single();
-    if (!myProfile) return;
-
-    const current = (myProfile.blocked_users as string[]) ?? [];
-    if (current.includes(targetUserId)) return;
-
-    await supabase
-      .from("profiles")
-      .update({ blocked_users: [...current, targetUserId] })
-      .eq("id", myId);
+    if ((await myBlockedUsers(myId)).includes(targetUserId)) return;
+    await setBlocked(myId, targetUserId, true);
 
     if (followStatus === "accepted" || followStatus === "pending") {
       await supabase
@@ -302,82 +466,73 @@ export default function UserProfileScreen() {
 
     setIsBlocked(true);
     setFollowStatus(null);
-    Alert.alert("Bloqueado", `Bloqueaste a ${profile?.username}`);
+    Alert.alert(t("blocked"), t("youBlocked", { username: profile?.username }));
   }
 
   async function unblockUser() {
     if (!myId) return;
-    const { data: myProfile } = await supabase
-      .from("profiles")
-      .select("blocked_users")
-      .eq("id", myId)
-      .single();
-    if (!myProfile) return;
-
-    const current = (myProfile.blocked_users as string[]) ?? [];
-    await supabase
-      .from("profiles")
-      .update({
-        blocked_users: current.filter((id: string) => id !== targetUserId),
-      })
-      .eq("id", myId);
+    await setBlocked(myId, targetUserId, false);
 
     setIsBlocked(false);
-    Alert.alert("Desbloqueado", `Desbloqueaste a ${profile?.username}`);
+    Alert.alert(t("unblocked"), t("youUnblocked", { username: profile?.username }));
   }
 
   async function reportUser() {
     if (!myId) return;
-    Alert.alert("Reportar usuario", "¿Por qué quieres reportar a esta persona?", [
+    Alert.alert(t("reportUser"), t("reportWhy"), [
       {
-        text: "Contenido inapropiado",
+        text: t("reasonInappropriate"),
         onPress: () => submitReport("inappropriate"),
       },
-      { text: "Spam", onPress: () => submitReport("spam") },
-      { text: "Acoso", onPress: () => submitReport("harassment") },
+      { text: t("reasonSpam"), onPress: () => submitReport("spam") },
+      { text: t("reasonHarassment"), onPress: () => submitReport("harassment") },
       {
-        text: "Menor de edad",
+        text: t("reasonUnderage"),
         onPress: () => submitReport("underage"),
       },
-      { text: "Cancelar", style: "cancel" },
+      { text: t("cancel"), style: "cancel" },
     ]);
   }
 
   async function submitReport(reason: string) {
     if (!myId) return;
-    await supabase.from("reports").insert({
+    const { error } = await supabase.from("reports").insert({
       reporter_id: myId,
       target_type: "user",
       target_id: targetUserId,
       reason,
     });
-    Alert.alert("Gracias", "Recibimos tu reporte");
+    if (error) {
+      Alert.alert(t("error"), t("genericFailed"));
+      return;
+    }
+    Alert.alert(t("thanks"), t("reportReceived"));
   }
 
   function showOptions() {
     if (isBlocked) {
-      Alert.alert(profile?.username ?? "Usuario", "", [
-        { text: "Desbloquear", onPress: unblockUser },
+      Alert.alert(profile?.username ?? t("user"), "", [
+        { text: t("unblock"), onPress: unblockUser },
         {
-          text: "Reportar",
+          text: t("report"),
           style: "destructive",
           onPress: reportUser,
         },
-        { text: "Cancelar", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
       ]);
     } else {
-      Alert.alert(profile?.username ?? "Usuario", "", [
+      Alert.alert(profile?.username ?? t("user"), "", [
         {
-          text: "Bloquear",
+          text: t("block"),
           style: "destructive",
           onPress: () =>
             Alert.alert(
-              "Bloquear usuario",
-              `¿Bloquear a ${profile?.username}? No podrá ver tu perfil ni contactarte.`,
+              t("blockUser"),
+              t("blockConfirm", { username: profile?.username }),
               [
-                { text: "Cancelar", style: "cancel" },
+                { text: t("cancel"), style: "cancel" },
                 {
-                  text: "Bloquear",
+                  text: t("block"),
                   style: "destructive",
                   onPress: blockUser,
                 },
@@ -385,17 +540,17 @@ export default function UserProfileScreen() {
             ),
         },
         {
-          text: "Reportar",
+          text: t("report"),
           style: "destructive",
           onPress: reportUser,
         },
-        { text: "Cancelar", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
       ]);
     }
   }
 
   async function openFollowList(kind: "followers" | "following") {
-    setFollowListTitle(kind === "followers" ? "Seguidores" : "Siguiendo");
+    setFollowListTitle(kind === "followers" ? t("followers") : t("following"));
     setFollowListUsers([]);
     setFollowListLoading(true);
     setFollowListVisible(true);
@@ -403,12 +558,12 @@ export default function UserProfileScreen() {
       kind === "followers"
         ? await supabase
             .from("follows")
-            .select("follower_id, profiles:follower_id(*)")
+            .select(`follower_id, profiles:follower_id(${PROFILE_COLUMNS})`)
             .eq("following_id", targetUserId)
             .eq("status", "accepted")
         : await supabase
             .from("follows")
-            .select("following_id, profiles:following_id(*)")
+            .select(`following_id, profiles:following_id(${PROFILE_COLUMNS})`)
             .eq("follower_id", targetUserId)
             .eq("status", "accepted");
     setFollowListUsers(
@@ -440,7 +595,7 @@ export default function UserProfileScreen() {
     .onEnd((e) => {
       if (Math.abs(e.translationY) > 120 || Math.abs(e.velocityY) > 500) {
         const dir = e.translationY > 0 ? 1 : -1;
-        swipeY.value = withTiming(dir * SCREEN_HEIGHT, { duration: 200 });
+        swipeY.value = withTiming(dir * screenHeight, { duration: 200 });
         bgOpacity.value = withTiming(0, { duration: 200 }, () => {
           runOnJS(dismissViewer)();
         });
@@ -462,14 +617,15 @@ export default function UserProfileScreen() {
     if (isBlocked) {
       return (
         <Button
-          title="Bloqueado"
+          title={t("blocked")}
           variant="secondary"
           onPress={() =>
-            Alert.alert("Desbloquear", `¿Desbloquear a ${profile?.username}?`, [
-              { text: "Cancelar", style: "cancel" },
-              { text: "Desbloquear", onPress: unblockUser },
+            Alert.alert(t("unblock"), t("unblockConfirm", { username: profile?.username }), [
+              { text: t("cancel"), style: "cancel" },
+              { text: t("unblock"), onPress: unblockUser },
             ])
           }
+          compact
           style={styles.followBtn}
         />
       );
@@ -477,22 +633,23 @@ export default function UserProfileScreen() {
     if (followStatus === "accepted") {
       return (
         <Button
-          title="Siguiendo"
+          title={t("following")}
           variant="outline"
           onPress={() =>
             Alert.alert(
-              "Dejar de seguir",
-              `¿Dejar de seguir a ${profile?.username}?`,
+              t("unfollow"),
+              t("unfollowConfirm", { username: profile?.username }),
               [
-                { text: "Cancelar", style: "cancel" },
+                { text: t("cancel"), style: "cancel" },
                 {
-                  text: "Dejar de seguir",
+                  text: t("unfollow"),
                   style: "destructive",
                   onPress: unfollow,
                 },
               ]
             )
           }
+          compact
           style={styles.followBtn}
         />
       );
@@ -500,25 +657,35 @@ export default function UserProfileScreen() {
     if (followStatus === "pending") {
       return (
         <Button
-          title="Solicitado"
+          title={t("requested")}
           variant="secondary"
           onPress={() =>
-            Alert.alert("Cancelar solicitud", "¿Cancelar la solicitud para seguir?", [
-              { text: "No", style: "cancel" },
-              { text: "Sí, cancelar", onPress: unfollow },
+            Alert.alert(t("cancelRequest"), t("cancelRequestConfirm"), [
+              { text: t("no"), style: "cancel" },
+              { text: t("yesCancel"), onPress: unfollow },
             ])
           }
+          compact
           style={styles.followBtn}
         />
       );
     }
     return (
-      <Button title="Seguir" onPress={requestFollow} style={styles.followBtn} />
+      <Button title={t("follow")} onPress={requestFollow} compact
+          style={styles.followBtn} />
     );
   }
 
+  // Direct messages: only when you follow each other (or matched tonight)
+  const canMessage =
+    FEATURES.directMessages &&
+    !initialLoading &&
+    myId !== targetUserId &&
+    !isBlocked &&
+    ((followStatus === "accepted" && followsMe) || matched);
+
   const canSeePosts =
-    !isBlocked && (followStatus === "accepted" || myId === targetUserId);
+    !isBlocked && (followStatus === "accepted" || myId === targetUserId || sparkUnlocked);
 
   const renderSkeleton = () => (
     <View>
@@ -538,8 +705,8 @@ export default function UserProfileScreen() {
         <SkeletonPulse style={styles.skeletonBio} />
       </View>
       <View style={styles.skeletonGrid}>
-        {Array.from({ length: 9 }).map((_, i) => (
-          <SkeletonPulse key={i} style={styles.skeletonGridCell} />
+        {Array.from({ length: gridCols * 3 }).map((_, i) => (
+          <SkeletonPulse key={i} style={[styles.skeletonGridCell, { width: gridSize, height: gridSize }]} />
         ))}
       </View>
     </View>
@@ -556,7 +723,7 @@ export default function UserProfileScreen() {
         <View style={styles.statsRow}>
           <View style={styles.stat}>
             <Text style={styles.statNumber}>{posts.length}</Text>
-            <Text style={styles.statLabel}>Posts</Text>
+            <Text style={styles.statLabel}>{t("posts")}</Text>
           </View>
           <TouchableOpacity
             style={styles.stat}
@@ -565,7 +732,7 @@ export default function UserProfileScreen() {
             <Text style={styles.statNumber}>
               {profile?.follower_count ?? 0}
             </Text>
-            <Text style={styles.statLabel}>Seguidores</Text>
+            <Text style={styles.statLabel}>{t("followers")}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.stat}
@@ -574,23 +741,77 @@ export default function UserProfileScreen() {
             <Text style={styles.statNumber}>
               {profile?.following_count ?? 0}
             </Text>
-            <Text style={styles.statLabel}>Siguiendo</Text>
+            <Text style={styles.statLabel}>{t("following")}</Text>
           </TouchableOpacity>
         </View>
       </View>
 
       <View style={styles.infoSection}>
-        <Text style={styles.username}>{profile?.username}</Text>
+        {/* Hosts show their venue name; people already have their
+            username in the top bar */}
+        {host && (
+          <View style={styles.nameRow}>
+            <Text style={styles.username}>{host.name}</Text>
+            <VerifiedBadge size={20} />
+          </View>
+        )}
+        {host && (
+          <View style={styles.hostMetaRow}>
+            <Ionicons name={categoryIcon(host.category)} size={13} color={colors.textSecondary} />
+            <Text style={styles.hostMeta}>
+              {categoryLabel(host.category)} · @{profile?.username}
+            </Text>
+          </View>
+        )}
         {profile?.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
-        {myId !== targetUserId && getFollowButton()}
+        {host && hostEvents.length > 0 && (
+          <View style={styles.hostEvents}>
+            <Text style={styles.hostEventsTitle}>{ht("upcoming")}</Text>
+            {hostEvents.slice(0, 5).map((e) => {
+              const live = new Date(e.starts_at).getTime() <= Date.now();
+              return (
+                <TouchableOpacity key={e.id} style={styles.hostEvent} onPress={() => router.push(`/peda/${e.id}`)} activeOpacity={0.8}>
+                  <Text style={styles.hostEventEmoji}>{e.emoji}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.hostEventName} numberOfLines={1}>{e.name}</Text>
+                    <Text style={styles.hostEventWhen}>
+                      {live ? ht("live") : formatStart(e.starts_at)} · {ht("going", { n: e.attendee_count })}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+        {myId !== targetUserId && (
+          <View style={styles.actionRow}>
+            <View style={{ flex: 1 }}>{getFollowButton()}</View>
+            {canMessage && (
+              <TouchableOpacity
+                style={styles.msgBtn}
+                onPress={openChat}
+                disabled={openingChat}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+              >
+                {openingChat ? (
+                  <ActivityIndicator size="small" color={colors.text} />
+                ) : (
+                  <Text style={styles.msgBtnText}>{t("message")}</Text>
+                )}
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
       </View>
 
       {isBlocked && (
         <View style={styles.privateBanner}>
           <Ionicons name="ban" size={32} color={colors.textDim} />
-          <Text style={styles.privateText}>Usuario bloqueado</Text>
+          <Text style={styles.privateText}>{t("userBlocked")}</Text>
           <Text style={styles.privateSubtext}>
-            No puedes ver el contenido de este usuario
+            {t("blockedSubtext")}
           </Text>
         </View>
       )}
@@ -598,9 +819,9 @@ export default function UserProfileScreen() {
       {!isBlocked && !canSeePosts && myId !== targetUserId && (
         <View style={styles.privateBanner}>
           <Ionicons name="lock-closed" size={32} color={colors.textDim} />
-          <Text style={styles.privateText}>Cuenta privada</Text>
+          <Text style={styles.privateText}>{t("privateAccount")}</Text>
           <Text style={styles.privateSubtext}>
-            Sigue a esta persona para ver sus fotos
+            {t("privateSubtext")}
           </Text>
         </View>
       )}
@@ -610,12 +831,15 @@ export default function UserProfileScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={HIT_SLOP}>
+        <TouchableOpacity onPress={() => goBack(router)} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel={a11y("back")}>
           <Ionicons name="chevron-back" size={28} color={colors.text} />
         </TouchableOpacity>
-        <Text style={styles.topBarTitle}>{profile?.username ?? ""}</Text>
+        <Text style={styles.topBarTitle} numberOfLines={1}>
+          {profile?.username ?? ""}
+          {!host && profile?.verified_at ? <>{" "}<VerifiedBadge size={15} /></> : null}
+        </Text>
         {!initialLoading && myId !== targetUserId ? (
-          <TouchableOpacity onPress={showOptions} hitSlop={HIT_SLOP}>
+          <TouchableOpacity onPress={showOptions} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel={a11y("more")}>
             <Ionicons
               name="ellipsis-horizontal"
               size={24}
@@ -633,9 +857,18 @@ export default function UserProfileScreen() {
         <FlatList
           data={canSeePosts ? posts : []}
           keyExtractor={(item) => item.id}
-          numColumns={3}
+          numColumns={gridCols}
+        key={`grid-${gridCols}`}
           columnWrapperStyle={styles.gridRow}
           ListHeaderComponent={renderHeader}
+          ListEmptyComponent={
+            canSeePosts ? (
+              <View style={styles.noPosts}>
+                <Ionicons name="images-outline" size={30} color={colors.textDim} />
+                <Text style={styles.noPostsText}>{t("noPosts")}</Text>
+              </View>
+            ) : null
+          }
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -645,7 +878,7 @@ export default function UserProfileScreen() {
           }
           renderItem={({ item, index }) => (
             <TouchableOpacity
-              style={styles.gridItem}
+              style={[styles.gridItem, { width: gridSize, height: gridSize }]}
               activeOpacity={0.8}
               onPress={() => openViewer(index)}
             >
@@ -678,15 +911,18 @@ export default function UserProfileScreen() {
           <Animated.View style={[styles.fullscreenOverlay, overlayStyle]}>
             <SafeAreaView style={styles.fullscreenSafe}>
               <TouchableOpacity
-                style={styles.fullscreenClose}
+                style={[styles.fullscreenClose, { top: insets.top + spacing.sm }]}
                 onPress={dismissViewer}
                 hitSlop={HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel={a11y("close")}
               >
                 <Ionicons name="close" size={28} color={colors.text} />
               </TouchableOpacity>
               <GestureDetector gesture={panGesture}>
                 <Animated.View style={[{ flex: 1 }, swipeStyle]}>
                   <FlatList
+                    ref={pagerRef}
                     data={posts}
                     keyExtractor={(item) => item.id}
                     horizontal
@@ -695,18 +931,18 @@ export default function UserProfileScreen() {
                     showsHorizontalScrollIndicator={false}
                     initialScrollIndex={viewerIndex}
                     getItemLayout={(_, index) => ({
-                      length: width,
-                      offset: width * index,
+                      length: winW,
+                      offset: winW * index,
                       index,
                     })}
                     onMomentumScrollEnd={(e) => {
                       const newIndex = Math.round(
-                        e.nativeEvent.contentOffset.x / width
+                        e.nativeEvent.contentOffset.x / winW
                       );
                       setViewerIndex(newIndex);
                     }}
                     renderItem={({ item, index }) => (
-                      <View style={{ width, flex: 1 }}>
+                      <View style={{ width: winW, flex: 1 }}>
                         {item.media_type === "video" ? (
                           <ViewerVideoPlayer
                             uri={item.media_url}
@@ -738,7 +974,7 @@ export default function UserProfileScreen() {
                           activeOpacity={0.7}
                         >
                           <Text style={styles.igCommentPillText}>
-                            Comentar
+                            {posts[viewerIndex].comment_count > 0 ? t("viewComments", { n: posts[viewerIndex].comment_count }) : t("comment")}
                           </Text>
                         </TouchableOpacity>
                         <TouchableOpacity
@@ -778,6 +1014,7 @@ export default function UserProfileScreen() {
             </SafeAreaView>
 
             <CommentSheet
+              onCountChange={applyCommentCount}
               postId={commentPostId}
               postOwnerId={targetUserId}
               visible={commentPostId !== null}
@@ -840,7 +1077,7 @@ export default function UserProfileScreen() {
                     onPress={() => {
                       setFollowListVisible(false);
                       if (item.id === myId) {
-                        router.push("/(tabs)/profile");
+                        goToTab(router, "/(tabs)/profile");
                       } else if (item.id !== targetUserId) {
                         router.push(`/user/${item.id}`);
                       }
@@ -855,7 +1092,7 @@ export default function UserProfileScreen() {
                   </TouchableOpacity>
                 )}
                 ListEmptyComponent={
-                  <Text style={styles.followListEmpty}>Aún no hay nadie</Text>
+                  <Text style={styles.followListEmpty}>{t("noOneYet")}</Text>
                 }
               />
             )}
@@ -886,7 +1123,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.xl,
-    padding: spacing.xl,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.lg,
   },
   statsRow: {
     flex: 1,
@@ -913,16 +1152,67 @@ const styles = StyleSheet.create({
     fontSize: fonts.title,
     fontWeight: "700",
   },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  hostMetaRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
+  hostMeta: { color: colors.textSecondary, fontSize: fonts.small },
+  hostEvents: { marginTop: spacing.lg, gap: spacing.sm, alignSelf: "stretch" },
+  hostEventsTitle: {
+    color: colors.textMuted,
+    fontSize: fonts.caption,
+    fontWeight: "700",
+    letterSpacing: 1,
+    textTransform: "uppercase",
+  },
+  hostEvent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surface,
+  },
+  hostEventEmoji: { fontSize: 22 },
+  hostEventName: { color: colors.text, fontSize: fonts.small, fontWeight: "700" },
+  hostEventWhen: { color: colors.textMuted, fontSize: fonts.caption, marginTop: 2 },
   bio: {
     color: colors.textSecondary,
     fontSize: fonts.small,
     marginTop: spacing.xs,
   },
-  followBtn: {
-    marginTop: spacing.md,
-    paddingVertical: 8,
-    minHeight: 44,
+  messageFab: {
+    position: "absolute",
+    right: spacing.xl,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.text,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.4,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
   },
+  followBtn: {
+    paddingVertical: 0,
+    minHeight: 38,
+  },
+  actionRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  msgBtn: {
+    flex: 1,
+    minHeight: 38,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  msgBtnText: { color: colors.text, fontSize: fonts.small, fontWeight: "700" },
+  noPosts: { alignItems: "center", gap: spacing.sm, paddingTop: 48 },
+  noPostsText: { color: colors.textMuted, fontSize: fonts.small },
   privateBanner: {
     alignItems: "center",
     paddingTop: 60,
@@ -941,8 +1231,6 @@ const styles = StyleSheet.create({
     gap: GRID_GAP,
   },
   gridItem: {
-    width: GRID_SIZE,
-    height: GRID_SIZE,
     marginBottom: GRID_GAP,
     position: "relative",
   },
@@ -995,8 +1283,6 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
   },
   skeletonGridCell: {
-    width: GRID_SIZE,
-    height: GRID_SIZE,
   },
   skeletonRowAvatar: {
     width: 32,

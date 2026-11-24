@@ -40,3 +40,16 @@ yarn-error.*
 /ios
 /android
 .env
+builds/
+
+# App Store metadata (contains the App Review demo password)
+store.config.json
+
+# Raw photos of people (not for the public repo)
+marketing/photos/
+
+# Marketing agent working notes (private)
+marketing/agent/
+
+# Licensed tracks (Meta Sound Collection): not for redistribution
+marketing/music/

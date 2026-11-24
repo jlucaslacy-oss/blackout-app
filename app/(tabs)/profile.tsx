@@ -12,6 +12,9 @@ import {
   Modal,
   ActivityIndicator,
   RefreshControl,
+  Switch,
+  useWindowDimensions,
+  Share,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -25,18 +28,117 @@ import { decode } from "base64-arraybuffer";
 import { GestureDetector, Gesture, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, withSpring, withRepeat, runOnJS } from "react-native-reanimated";
 import { supabase } from "../../lib/supabase";
+import { PROFILE_COLUMNS } from "../../lib/profilePrivacy";
 import { Profile, Post, FollowStatus } from "../../lib/types";
 import Avatar from "../../components/Avatar";
 import CommentSheet from "../../components/CommentSheet";
 import PinchZoom from "../../components/PinchZoom";
 import Button from "../../components/Button";
 import { colors, spacing, fonts, radii } from "../../components/theme";
+import { getWeekendPref, setWeekendReminders } from "../../lib/weekendReminders";
+import { defineStrings } from "../../lib/i18n";
+import SparkIcon from "../../components/SparkIcon";
+import { usePlus } from "../../lib/plus";
 
-const { width, height: SCREEN_HEIGHT } = Dimensions.get("window");
+import { a11y } from "../../lib/a11y";
+import { VerifiedBadge } from "../../components/VerifiedBadge";
+const t = defineStrings({
+  en: {
+    viewComments: (p) => (p.n === 1 ? "View 1 comment" : `View all ${p.n} comments`),
+    error: "Oops",
+    usernameEmpty: "Username can't be empty",
+    usernameMin: "At least {min} characters",
+    usernameMax: "{max} characters max",
+    usernameChars: "Only lowercase letters, numbers, periods and underscores",
+    usernameTaken: "That username is taken",
+    saveFailed: "Couldn't save. Try again.",
+    account: "Account",
+    cancel: "Cancel",
+    delete: "Delete",
+    options: "Options",
+    deletePost: "Delete post",
+    deletePostConfirm: "Are you sure? This can't be undone.",
+    deletePostFailed: "Couldn't delete the post. Try again.",
+    posts: "Posts",
+    followers: "Followers",
+    following: "Following",
+    usernamePlaceholder: "Username",
+    bioPlaceholder: "Bio (optional)",
+    save: "Save",
+    editProfile: "Edit profile",
+    changePhoto: "Change photo",
+    allYourPhotos: "All your posts",
+    comment: "Comment",
+    noOneYet: "No one here yet",
+    settings: "Settings",
+    logOut: "Log out",
+    weekendReminders: "Weekend reminders",
+    weekendRemindersSub: "Thursday–Saturday heads-ups",
+    notifDisabled: "Notifications are off for Danzo. Turn them on in your iPhone Settings.",
+    privacy: "Privacy",
+    terms: "Terms of Use",
+    plusSub: "Unlimited sparks, 48h matches",
+    hostTools: "Host tools",
+    hostToolsSub: "For bars, run clubs, cafés and venues",
+    plusActive: "Active",
+    shareProfile: "Share profile",
+    shareMsg: "I'm on Danzo as @{username}. See who's out and come say hi: {url}",
+    emptyTitle: "Share your first photo",
+    emptySub: "Post where you are tonight. Event photos disappear when the event ends.",
+    emptyCta: "Post a photo",
+  },
+  es: {
+    viewComments: (p) => (p.n === 1 ? "Ver 1 comentario" : `Ver los ${p.n} comentarios`),
+    error: "Ups",
+    usernameEmpty: "El nombre de usuario no puede estar vacío",
+    usernameMin: "Mínimo {min} caracteres",
+    usernameMax: "Máximo {max} caracteres",
+    usernameChars: "Solo minúsculas, números, puntos y guiones bajos",
+    usernameTaken: "Ese nombre de usuario ya está ocupado",
+    saveFailed: "No se pudo guardar. Intenta de nuevo.",
+    account: "Cuenta",
+    cancel: "Cancelar",
+    delete: "Eliminar",
+    options: "Opciones",
+    deletePost: "Eliminar post",
+    deletePostConfirm: "¿Seguro? Esto no se puede deshacer.",
+    deletePostFailed: "No se pudo eliminar el post. Intenta de nuevo.",
+    posts: "Posts",
+    followers: "Seguidores",
+    following: "Siguiendo",
+    usernamePlaceholder: "Nombre de usuario",
+    bioPlaceholder: "Bio (opcional)",
+    save: "Guardar",
+    editProfile: "Editar perfil",
+    changePhoto: "Cambiar foto",
+    allYourPhotos: "Todas tus fotos",
+    comment: "Comentar",
+    noOneYet: "Aún no hay nadie",
+    settings: "Configuración",
+    logOut: "Cerrar sesión",
+    weekendReminders: "Avisos de fin de semana",
+    weekendRemindersSub: "Recordatorios de jueves a sábado",
+    notifDisabled: "Las notificaciones de Danzo están apagadas. Actívalas en Ajustes de tu iPhone.",
+    privacy: "Privacidad",
+    terms: "Términos de uso",
+    plusSub: "Sparks ilimitados, matches de 48h",
+    hostTools: "Herramientas de host",
+    hostToolsSub: "Para bares, run clubs, cafés y venues",
+    plusActive: "Activo",
+    shareProfile: "Compartir perfil",
+    shareMsg: "Estoy en Danzo como @{username}. Mira quién salió y ven a saludar: {url}",
+    emptyTitle: "Comparte tu primera foto",
+    emptySub: "Sube una foto de donde estás. Las fotos de eventos se borran cuando termina el evento.",
+    emptyCta: "Subir foto",
+  },
+});
+
 const GRID_GAP = 1;
-const GRID_SIZE = (width - GRID_GAP * 2) / 3;
+// Landing page that sends people to the App Store; ?s= is counted in link_clicks
+const SHARE_URL = "https://jlucaslacy-oss.github.io/blackout-app/get/?s=share_profile";
 const USERNAME_MAX = 20;
-const USERNAME_REGEX = /^[a-zA-Z0-9._]+$/;
+const USERNAME_MIN = 3;
+const USERNAME_REGEX = /^[a-z0-9._]+$/;
 
 function SkeletonPulse({ style }: { style?: object | object[] }) {
   const opacity = useSharedValue(0.4);
@@ -69,6 +171,12 @@ function VideoPlayer({ uri, active }: { uri: string; active: boolean }) {
 }
 
 export default function ProfileScreen() {
+  // Live window size: changes when an iPhone Duo is folded or unfolded.
+  // Wide screens get a 4-column grid.
+  const { width: winW, height: screenHeight } = useWindowDimensions();
+  const gridCols = winW >= 600 ? 4 : 3;
+  const gridSize = (winW - GRID_GAP * (gridCols - 1)) / gridCols;
+  const pagerRef = useRef<FlatList<Post>>(null);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -81,10 +189,37 @@ export default function ProfileScreen() {
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const selectedIndexRef = useRef(0);
+  selectedIndexRef.current = selectedIndex;
+  useEffect(() => {
+    pagerRef.current?.scrollToOffset({ offset: selectedIndexRef.current * winW, animated: false });
+  }, [winW]);
   const [commentPostId, setCommentPostId] = useState<string | null>(null);
+  // Keep every on-screen counter equal to the real number of comments
+  const applyCommentCount = useCallback((postId: string, count: number) => {
+    setPosts((prev) =>
+      prev.map((p) => (p.id === postId && p.comment_count !== count ? { ...p, comment_count: count } : p))
+    );
+    setSelectedPost((prev) =>
+      prev && prev.id === postId && prev.comment_count !== count ? { ...prev, comment_count: count } : prev
+    );
+  }, []);
   const [pagerLocked, setPagerLocked] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const plus = usePlus();
+  const [weekendOn, setWeekendOn] = useState(false);
+  useEffect(() => {
+    if (settingsVisible) getWeekendPref().then((v) => setWeekendOn(v === "on"));
+  }, [settingsVisible]);
+  async function toggleWeekend(next: boolean) {
+    setWeekendOn(next);
+    const ok = await setWeekendReminders(next);
+    if (!ok) {
+      setWeekendOn(false);
+      if (next) Alert.alert(t("error"), t("notifDisabled"));
+    }
+  }
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [followListVisible, setFollowListVisible] = useState(false);
@@ -117,7 +252,7 @@ export default function ProfileScreen() {
     .onEnd((e) => {
       if (Math.abs(e.translationY) > 120 || Math.abs(e.velocityY) > 500) {
         const dir = e.translationY > 0 ? 1 : -1;
-        swipeY.value = withTiming(dir * SCREEN_HEIGHT, { duration: 200 });
+        swipeY.value = withTiming(dir * screenHeight, { duration: 200 });
         bgOpacity.value = withTiming(0, { duration: 200 }, () => {
           runOnJS(dismissModal)();
         });
@@ -143,7 +278,7 @@ export default function ProfileScreen() {
 
     const { data } = await supabase
       .from("profiles")
-      .select("*")
+      .select(PROFILE_COLUMNS)
       .eq("id", user.id)
       .single();
 
@@ -163,7 +298,7 @@ export default function ProfileScreen() {
 
     const { data } = await supabase
       .from("posts")
-      .select("*, profiles(*), pedas:peda_id(is_private, expires_at)")
+      .select(`*, profiles(${PROFILE_COLUMNS}), pedas:peda_id(is_private, expires_at)`)
       .eq("user_id", user.id)
       .eq("moderation_status", "approved")
       .order("created_at", { ascending: false });
@@ -244,7 +379,7 @@ export default function ProfileScreen() {
         });
 
       if (uploadError) {
-        Alert.alert("Error", uploadError.message);
+        Alert.alert(t("error"), uploadError.message);
         setUploadingAvatar(false);
         return;
       }
@@ -261,27 +396,34 @@ export default function ProfileScreen() {
         .eq("id", user.id);
 
       if (updateError) {
-        Alert.alert("Error", updateError.message);
+        Alert.alert(t("error"), updateError.message);
       } else {
         fetchProfile();
       }
     } catch (e: any) {
-      Alert.alert("Error", e.message);
+      Alert.alert(t("error"), e.message);
     }
     setUploadingAvatar(false);
   }
 
   function validateUsername(value: string): string | null {
     const trimmed = value.trim();
-    if (!trimmed) return "El nombre de usuario no puede estar vacío";
+    // An untouched username always passes: accounts created before these
+    // rules may have capitals or spaces and must still be able to edit a bio.
+    if (trimmed === (profile?.username ?? "")) return null;
+    if (!trimmed) return t("usernameEmpty");
+    if (trimmed.length < USERNAME_MIN)
+      return t("usernameMin", { min: USERNAME_MIN });
     if (trimmed.length > USERNAME_MAX)
-      return `Máximo ${USERNAME_MAX} caracteres`;
+      return t("usernameMax", { max: USERNAME_MAX });
     if (!USERNAME_REGEX.test(trimmed))
-      return "Solo letras, números, puntos y guiones bajos";
+      return t("usernameChars");
     return null;
   }
 
-  function onChangeUsername(value: string) {
+  function onChangeUsername(raw: string) {
+    // New usernames are lowercase (same rule as onboarding)
+    const value = raw === profile?.username ? raw : raw.toLowerCase();
     setUsername(value);
     setUsernameError(value.trim() ? validateUsername(value) : null);
   }
@@ -309,9 +451,9 @@ export default function ProfileScreen() {
     setSaving(false);
     if (error) {
       if (error.code === "23505") {
-        setUsernameError("Ese nombre de usuario ya está ocupado");
+        setUsernameError(t("usernameTaken"));
       } else {
-        Alert.alert("Error", "No se pudo guardar. Intenta de nuevo.");
+        Alert.alert(t("error"), t("saveFailed"));
       }
     } else {
       setEditing(false);
@@ -320,50 +462,34 @@ export default function ProfileScreen() {
     }
   }
 
+  function shareProfile() {
+    if (!profile) return;
+    Share.share({
+      message: t("shareMsg", { username: profile.username, url: SHARE_URL }),
+    }).catch(() => {});
+  }
+
   async function signOut() {
     setSettingsVisible(false);
     await supabase.auth.signOut();
   }
 
-  async function deleteAccount() {
-    setSettingsVisible(false);
-    Alert.alert(
-      "Eliminar cuenta",
-      "¿Seguro? Esta acción no se puede deshacer.",
-      [
-        { text: "Cancelar", style: "cancel" },
-        {
-          text: "Eliminar",
-          style: "destructive",
-          onPress: async () => {
-            const { error } = await supabase.rpc("delete_user_account");
-            if (error) {
-              Alert.alert("Error", error.message);
-              return;
-            }
-            await supabase.auth.signOut();
-          },
-        },
-      ]
-    );
-  }
-
   function showPostMenu(postId: string) {
-    Alert.alert("Opciones", "", [
+    Alert.alert(t("options"), "", [
       {
-        text: "Eliminar post",
+        text: t("deletePost"),
         style: "destructive",
         onPress: () => deletePost(postId),
       },
-      { text: "Cancelar", style: "cancel" },
+      { text: t("cancel"), style: "cancel" },
     ]);
   }
 
   async function deletePost(postId: string) {
-    Alert.alert("Eliminar post", "¿Seguro? Esto no se puede deshacer.", [
-      { text: "Cancelar", style: "cancel" },
+    Alert.alert(t("deletePost"), t("deletePostConfirm"), [
+      { text: t("cancel"), style: "cancel" },
       {
-        text: "Eliminar",
+        text: t("delete"),
         style: "destructive",
         onPress: async () => {
           // Optimistic removal with rollback if the delete fails
@@ -377,7 +503,7 @@ export default function ProfileScreen() {
             .eq("id", postId);
           if (error) {
             setPosts(prevPosts);
-            Alert.alert("Error", "No se pudo eliminar el post. Intenta de nuevo.");
+            Alert.alert(t("error"), t("deletePostFailed"));
           }
         },
       },
@@ -436,7 +562,7 @@ export default function ProfileScreen() {
 
   async function openFollowList(kind: "followers" | "following") {
     if (!profile) return;
-    setFollowListTitle(kind === "followers" ? "Seguidores" : "Siguiendo");
+    setFollowListTitle(kind === "followers" ? t("followers") : t("following"));
     setFollowListUsers([]);
     setFollowListLoading(true);
     setFollowListVisible(true);
@@ -444,12 +570,12 @@ export default function ProfileScreen() {
       kind === "followers"
         ? await supabase
             .from("follows")
-            .select("follower_id, profiles:follower_id(*)")
+            .select(`follower_id, profiles:follower_id(${PROFILE_COLUMNS})`)
             .eq("following_id", profile.id)
             .eq("status", "accepted")
         : await supabase
             .from("follows")
-            .select("following_id, profiles:following_id(*)")
+            .select(`following_id, profiles:following_id(${PROFILE_COLUMNS})`)
             .eq("follower_id", profile.id)
             .eq("status", "accepted");
     setFollowListUsers(
@@ -461,24 +587,31 @@ export default function ProfileScreen() {
   const renderHeader = () => (
     <View>
       <View style={styles.profileHeader}>
-        <TouchableOpacity onPress={pickAndUploadAvatar} activeOpacity={0.7}>
+        {/* The photo can only be changed while editing the profile */}
+        <TouchableOpacity
+          onPress={pickAndUploadAvatar}
+          activeOpacity={0.7}
+          disabled={!editing || uploadingAvatar}
+        >
           <Avatar
             username={profile?.username ?? "?"}
             avatarUrl={profile?.avatar_url}
             size="lg"
           />
-          <View style={styles.avatarCameraBadge}>
-            {uploadingAvatar ? (
-              <ActivityIndicator size={12} color={colors.background} />
-            ) : (
-              <Ionicons name="camera" size={12} color={colors.background} />
-            )}
-          </View>
+          {(editing || uploadingAvatar) && (
+            <View style={styles.avatarCameraBadge}>
+              {uploadingAvatar ? (
+                <ActivityIndicator size={12} color={colors.background} />
+              ) : (
+                <Ionicons name="camera" size={12} color={colors.background} />
+              )}
+            </View>
+          )}
         </TouchableOpacity>
         <View style={styles.statsRow}>
           <View style={styles.stat}>
             <Text style={styles.statNumber}>{posts.length}</Text>
-            <Text style={styles.statLabel}>Posts</Text>
+            <Text style={styles.statLabel}>{t("posts")}</Text>
           </View>
           <TouchableOpacity
             style={styles.stat}
@@ -487,7 +620,7 @@ export default function ProfileScreen() {
             <Text style={styles.statNumber}>
               {profile?.follower_count ?? 0}
             </Text>
-            <Text style={styles.statLabel}>Seguidores</Text>
+            <Text style={styles.statLabel}>{t("followers")}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.stat}
@@ -496,18 +629,27 @@ export default function ProfileScreen() {
             <Text style={styles.statNumber}>
               {profile?.following_count ?? 0}
             </Text>
-            <Text style={styles.statLabel}>Siguiendo</Text>
+            <Text style={styles.statLabel}>{t("following")}</Text>
           </TouchableOpacity>
         </View>
       </View>
 
       {editing ? (
         <View style={styles.editSection}>
+          <TouchableOpacity
+            onPress={pickAndUploadAvatar}
+            disabled={uploadingAvatar}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={styles.changePhotoBtn}
+          >
+            <Text style={styles.changePhotoText}>{t("changePhoto")}</Text>
+          </TouchableOpacity>
+          <Text style={styles.fieldLabel}>{t("usernamePlaceholder")}</Text>
           <TextInput
             style={[styles.editInput, usernameError ? styles.editInputError : null]}
             value={username}
             onChangeText={onChangeUsername}
-            placeholder="Nombre de usuario"
+            placeholder={t("usernamePlaceholder")}
             placeholderTextColor={colors.textDim}
             autoCapitalize="none"
             autoCorrect={false}
@@ -516,23 +658,28 @@ export default function ProfileScreen() {
           {usernameError ? (
             <Text style={styles.inputError}>{usernameError}</Text>
           ) : null}
+          <View style={styles.fieldLabelRow}>
+            <Text style={styles.fieldLabel}>Bio</Text>
+            <Text style={styles.fieldCount}>{bio.length}/150</Text>
+          </View>
           <TextInput
             style={[styles.editInput, styles.bioInput]}
             value={bio}
             onChangeText={setBio}
-            placeholder="Bio (opcional)"
+            placeholder={t("bioPlaceholder")}
             placeholderTextColor={colors.textDim}
+            maxLength={150}
             multiline
           />
           <View style={styles.editButtons}>
             <Button
-              title="Guardar"
+              title={t("save")}
               onPress={saveProfile}
               loading={saving}
               style={styles.editBtn}
             />
             <Button
-              title="Cancelar"
+              title={t("cancel")}
               variant="outline"
               onPress={() => {
                 setEditing(false);
@@ -546,36 +693,59 @@ export default function ProfileScreen() {
         </View>
       ) : (
         <View style={styles.infoSection}>
-          <Text style={styles.username}>{profile?.username}</Text>
           {profile?.bio ? (
             <Text style={styles.bio}>{profile.bio}</Text>
           ) : null}
           <View style={styles.editRow}>
-            <Button
-              title="Editar perfil"
-              variant="outline"
-              onPress={() => setEditing(true)}
-              style={styles.editProfileBtn}
-            />
             <TouchableOpacity
-              style={styles.gearBtn}
-              onPress={() => setSettingsVisible(true)}
+              style={styles.headerBtn}
+              onPress={() => setEditing(true)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
             >
-              <Ionicons name="settings-outline" size={22} color={colors.text} />
+              <Text style={styles.headerBtnText}>{t("editProfile")}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.headerBtn}
+              onPress={shareProfile}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+            >
+              <Text style={styles.headerBtnText}>{t("shareProfile")}</Text>
             </TouchableOpacity>
           </View>
         </View>
       )}
 
       {posts.length > 0 && (
-        <Text style={styles.gridTitle}>Todas tus fotos</Text>
+        <Text style={styles.gridTitle}>{t("allYourPhotos")}</Text>
       )}
+    </View>
+  );
+
+  const topBar = (
+    <View style={styles.topBar}>
+      <Text style={styles.topBarTitle} numberOfLines={1}>
+        {profile?.username ?? ""}
+        {profile?.verified_at ? <>{" "}<VerifiedBadge size={18} /></> : null}
+      </Text>
+      <TouchableOpacity
+        onPress={() => setSettingsVisible(true)}
+        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        accessibilityRole="button"
+        accessibilityLabel={a11y("settings")}
+      >
+        <Ionicons name="menu" size={28} color={colors.text} />
+      </TouchableOpacity>
     </View>
   );
 
   if (loading && !profile) {
     return (
       <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+        <View style={styles.topBar}>
+          <SkeletonPulse style={styles.skeletonUsername} />
+        </View>
         <View style={styles.profileHeader}>
           <SkeletonPulse style={styles.skeletonAvatar} />
           <View style={styles.statsRow}>
@@ -592,8 +762,8 @@ export default function ProfileScreen() {
           <SkeletonPulse style={styles.skeletonBio} />
         </View>
         <View style={styles.skeletonGrid}>
-          {Array.from({ length: 9 }).map((_, i) => (
-            <SkeletonPulse key={i} style={styles.skeletonGridCell} />
+          {Array.from({ length: gridCols * 3 }).map((_, i) => (
+            <SkeletonPulse key={i} style={[styles.skeletonGridCell, { width: gridSize, height: gridSize }]} />
           ))}
         </View>
       </SafeAreaView>
@@ -602,10 +772,12 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+      {topBar}
       <FlatList
         data={posts}
         keyExtractor={(item) => item.id}
-        numColumns={3}
+        numColumns={gridCols}
+        key={`grid-${gridCols}`}
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 88 }}
         columnWrapperStyle={styles.gridRow}
         refreshControl={
@@ -616,9 +788,28 @@ export default function ProfileScreen() {
           />
         }
         ListHeaderComponent={renderHeader()}
+        ListEmptyComponent={
+          editing ? null : (
+            <View style={styles.emptyWrap}>
+              <View style={styles.emptyIcon}>
+                <Ionicons name="camera-outline" size={30} color={colors.text} />
+              </View>
+              <Text style={styles.emptyTitle}>{t("emptyTitle")}</Text>
+              <Text style={styles.emptySub}>{t("emptySub")}</Text>
+              <TouchableOpacity
+                style={styles.emptyCta}
+                onPress={() => router.push("/camera")}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+              >
+                <Text style={styles.emptyCtaText}>{t("emptyCta")}</Text>
+              </TouchableOpacity>
+            </View>
+          )
+        }
         renderItem={({ item, index }) => (
           <TouchableOpacity
-            style={styles.gridItem}
+            style={[styles.gridItem, { width: gridSize, height: gridSize }]}
             onPress={() => openModal(item, index)}
             activeOpacity={0.8}
           >
@@ -656,9 +847,11 @@ export default function ProfileScreen() {
             <SafeAreaView style={styles.modalSafe}>
               {selectedPost && (
                 <TouchableOpacity
-                  style={styles.modalMenuTop}
+                  style={[styles.modalMenuTop, { top: insets.top + spacing.sm }]}
                   onPress={() => showPostMenu(selectedPost.id)}
                   hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={a11y("more")}
                 >
                   <Ionicons name="ellipsis-horizontal" size={22} color={colors.text} />
                 </TouchableOpacity>
@@ -666,6 +859,7 @@ export default function ProfileScreen() {
               <GestureDetector gesture={panGesture}>
                 <Animated.View style={[{ flex: 1 }, swipeStyle]}>
               <FlatList
+                ref={pagerRef}
                 data={posts}
                 keyExtractor={(item) => item.id}
                 horizontal
@@ -674,17 +868,17 @@ export default function ProfileScreen() {
                 showsHorizontalScrollIndicator={false}
                 initialScrollIndex={selectedIndex}
                 getItemLayout={(_, index) => ({
-                  length: width,
-                  offset: width * index,
+                  length: winW,
+                  offset: winW * index,
                   index,
                 })}
                 onMomentumScrollEnd={(e) => {
-                  const newIndex = Math.round(e.nativeEvent.contentOffset.x / width);
+                  const newIndex = Math.round(e.nativeEvent.contentOffset.x / winW);
                   setSelectedIndex(newIndex);
                   setSelectedPost(posts[newIndex]);
                 }}
                 renderItem={({ item, index }) => (
-                  <View style={{ width, flex: 1 }}>
+                  <View style={{ width: winW, flex: 1 }}>
                     {item.media_type === "video" ? (
                       <VideoPlayer
                         uri={item.media_url}
@@ -715,7 +909,7 @@ export default function ProfileScreen() {
                       onPress={() => setCommentPostId(selectedPost.id)}
                       activeOpacity={0.7}
                     >
-                      <Text style={styles.igCommentPillText}>Comentar</Text>
+                      <Text style={styles.igCommentPillText}>{selectedPost.comment_count > 0 ? t("viewComments", { n: selectedPost.comment_count }) : t("comment")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.igHeart}
@@ -746,6 +940,7 @@ export default function ProfileScreen() {
             </SafeAreaView>
 
             <CommentSheet
+              onCountChange={applyCommentCount}
               onNavigateAway={dismissModal}
               onCommentDeleted={() => {
                 setPosts((prev) =>
@@ -835,7 +1030,7 @@ export default function ProfileScreen() {
                   </TouchableOpacity>
                 )}
                 ListEmptyComponent={
-                  <Text style={styles.followListEmpty}>Aún no hay nadie</Text>
+                  <Text style={styles.followListEmpty}>{t("noOneYet")}</Text>
                 }
               />
             )}
@@ -857,16 +1052,58 @@ export default function ProfileScreen() {
             ]}
           >
             <View style={styles.settingsHandle} />
-            <Text style={styles.settingsTitle}>Configuración</Text>
+            <Text style={styles.settingsTitle}>{t("settings")}</Text>
 
-            <TouchableOpacity style={styles.settingsRow} onPress={signOut}>
-              <Ionicons
-                name="log-out-outline"
-                size={22}
-                color={colors.accent}
-              />
-              <Text style={styles.settingsText}>Cerrar sesión</Text>
+            {plus.info.enabled && (
+              <TouchableOpacity
+                style={styles.settingsRow}
+                onPress={() => {
+                  setSettingsVisible(false);
+                  router.push("/plus");
+                }}
+              >
+                <SparkIcon size={22} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.settingsRowTitle}>Danzo+</Text>
+                  <Text style={styles.settingsSub}>{plus.info.active ? t("plusActive") : t("plusSub")}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+              </TouchableOpacity>
+            )}
+
+            <TouchableOpacity
+              style={styles.settingsRow}
+              onPress={() => {
+                setSettingsVisible(false);
+                router.push("/host");
+              }}
+            >
+              <Ionicons name="storefront-outline" size={22} color={colors.textSecondary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.settingsRowTitle}>{t("hostTools")}</Text>
+                <Text style={styles.settingsSub}>{t("hostToolsSub")}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
             </TouchableOpacity>
+
+            <View style={styles.settingsRow}>
+              <Ionicons
+                name="notifications-outline"
+                size={22}
+                color={colors.textSecondary}
+              />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.settingsRowTitle}>{t("weekendReminders")}</Text>
+                <Text style={styles.settingsSub}>{t("weekendRemindersSub")}</Text>
+              </View>
+              <Switch
+                value={weekendOn}
+                onValueChange={toggleWeekend}
+                trackColor={{ false: colors.border, true: colors.accent }}
+                thumbColor={weekendOn ? colors.background : colors.text}
+                ios_backgroundColor={colors.border}
+              />
+            </View>
 
             <TouchableOpacity
               style={styles.settingsRow}
@@ -880,7 +1117,8 @@ export default function ProfileScreen() {
                 size={22}
                 color={colors.textSecondary}
               />
-              <Text style={styles.settingsText}>Privacidad</Text>
+              <Text style={styles.settingsText}>{t("privacy")}</Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -895,17 +1133,33 @@ export default function ProfileScreen() {
                 size={22}
                 color={colors.textSecondary}
               />
-              <Text style={styles.settingsText}>Términos de uso</Text>
+              <Text style={styles.settingsText}>{t("terms")}</Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
             </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.settingsRow}
-              onPress={deleteAccount}
+              onPress={() => {
+                setSettingsVisible(false);
+                router.push("/account");
+              }}
             >
-              <Ionicons name="trash-outline" size={22} color={colors.error} />
-              <Text style={[styles.settingsText, styles.dangerText]}>
-                Eliminar cuenta
-              </Text>
+              <Ionicons
+                name="person-circle-outline"
+                size={22}
+                color={colors.textSecondary}
+              />
+              <Text style={styles.settingsText}>{t("account")}</Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+            </TouchableOpacity>
+
+            <TouchableOpacity style={[styles.settingsRow, styles.logoutRow]} onPress={signOut}>
+              <Ionicons
+                name="log-out-outline"
+                size={22}
+                color={colors.accent}
+              />
+              <Text style={styles.settingsText}>{t("logOut")}</Text>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
@@ -916,6 +1170,79 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
+    minHeight: 44,
+  },
+  topBarTitle: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 22,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+  },
+  headerBtn: {
+    flex: 1,
+    minHeight: 38,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  headerBtnText: {
+    color: colors.text,
+    fontSize: fonts.small,
+    fontWeight: "700",
+  },
+  emptyWrap: {
+    alignItems: "center",
+    paddingHorizontal: spacing.xxxl,
+    paddingTop: spacing.xxxl,
+    paddingBottom: spacing.xl,
+    borderTopWidth: 1,
+    borderTopColor: colors.surface,
+  },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 1.5,
+    borderColor: colors.text,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: spacing.lg,
+  },
+  emptyTitle: {
+    color: colors.text,
+    fontSize: 18,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  emptySub: {
+    color: colors.textMuted,
+    fontSize: fonts.small,
+    lineHeight: 20,
+    textAlign: "center",
+    marginTop: spacing.sm,
+  },
+  emptyCta: {
+    marginTop: spacing.xl,
+    backgroundColor: colors.text,
+    borderRadius: radii.full,
+    paddingVertical: 12,
+    paddingHorizontal: spacing.xxl,
+  },
+  emptyCtaText: {
+    color: colors.background,
+    fontSize: fonts.small,
+    fontWeight: "800",
+  },
   loadingContainer: {
     flex: 1,
     justifyContent: "center",
@@ -925,7 +1252,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.xl,
-    padding: spacing.xl,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
   },
   avatarCameraBadge: {
     position: "absolute",
@@ -995,6 +1324,15 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
     gap: spacing.sm,
   },
+  changePhotoBtn: {
+    alignSelf: "flex-start",
+    paddingVertical: spacing.xs,
+  },
+  changePhotoText: {
+    color: colors.accent,
+    fontSize: fonts.small,
+    fontWeight: "700",
+  },
   editInput: {
     backgroundColor: colors.surface,
     color: colors.text,
@@ -1005,6 +1343,14 @@ const styles = StyleSheet.create({
     fontSize: fonts.body,
   },
   bioInput: { height: 80, textAlignVertical: "top" },
+  fieldLabelRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
+  fieldLabel: {
+    color: colors.textMuted,
+    fontSize: fonts.caption,
+    fontWeight: "600",
+    marginTop: spacing.xs,
+  },
+  fieldCount: { color: colors.textDim, fontSize: fonts.caption },
   editInputError: {
     borderColor: colors.error,
   },
@@ -1033,8 +1379,6 @@ const styles = StyleSheet.create({
     gap: GRID_GAP,
   },
   gridItem: {
-    width: GRID_SIZE,
-    height: GRID_SIZE,
     marginBottom: GRID_GAP,
     position: "relative",
   },
@@ -1178,7 +1522,17 @@ const styles = StyleSheet.create({
     fontSize: fonts.small,
     flex: 1,
   },
-  dangerText: { color: colors.error },
+  // Title above a subtitle (inside a flex: 1 column, so no flex here)
+  settingsRowTitle: {
+    color: colors.text,
+    fontSize: fonts.small,
+  },
+  logoutRow: { marginTop: spacing.lg },
+  settingsSub: {
+    color: colors.textDim,
+    fontSize: fonts.caption,
+    marginTop: 2,
+  },
   followListOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.5)",
@@ -1260,8 +1614,6 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
   },
   skeletonGridCell: {
-    width: GRID_SIZE,
-    height: GRID_SIZE,
   },
   skeletonRowAvatar: {
     width: 32,
