@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from "react";
 import {
+  AppState,
   View,
-  Text,
   StyleSheet,
   FlatList,
   TouchableOpacity,
@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from "react-native";
+import { Text } from "../../components/ui/Text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
@@ -49,6 +50,46 @@ const t = defineStrings({
     newMessage: "Nuevo mensaje",
     noMutuals: "Todavía nadie. Cuando alguien que sigues te siga de vuelta, le puedes escribir aquí.",
     loadFailed: "No se pudieron cargar tus mensajes. Desliza para reintentar.",
+  },
+  de: {
+    title: "Nachrichten",
+    you: "Du: ",
+    emptyTitle: "Noch keine Nachrichten",
+    emptyText: "Schick bei einem Event einen Spark oder schreib Leuten, die dir zurückfolgen.",
+    newMatch: "Neues Match · Sag hallo",
+    newMessage: "Neue Nachricht",
+    noMutuals: "Noch niemand. Wenn dir jemand zurückfolgt, dem du folgst, kannst du ihm hier schreiben.",
+    loadFailed: "Deine Nachrichten konnten nicht geladen werden. Zum Aktualisieren ziehen.",
+  },
+  fr: {
+    title: "Messages",
+    you: "Toi : ",
+    emptyTitle: "Pas encore de messages",
+    emptyText: "Envoie un spark à un événement, ou écris aux gens qui te suivent en retour.",
+    newMatch: "Nouveau match · Dis salut",
+    newMessage: "Nouveau message",
+    noMutuals: "Personne pour l'instant. Quand quelqu'un que tu suis te suit en retour, tu peux lui écrire ici.",
+    loadFailed: "Impossible de charger tes messages. Tire pour réessayer.",
+  },
+  it: {
+    title: "Messaggi",
+    you: "Tu: ",
+    emptyTitle: "Ancora nessun messaggio",
+    emptyText: "Manda uno spark a un evento, o scrivi a chi ti segue a sua volta.",
+    newMatch: "Nuovo match · Saluta",
+    newMessage: "Nuovo messaggio",
+    noMutuals: "Ancora nessuno. Quando qualcuno che segui ti segue a sua volta, puoi scrivergli qui.",
+    loadFailed: "Impossibile caricare i tuoi messaggi. Trascina per riprovare.",
+  },
+  pt: {
+    title: "Mensagens",
+    you: "Tu: ",
+    emptyTitle: "Ainda não há mensagens",
+    emptyText: "Manda um spark num evento, ou escreve a quem te segue de volta.",
+    newMatch: "Novo match · Diz olá",
+    newMessage: "Nova mensagem",
+    noMutuals: "Ainda ninguém. Quando alguém que segues te seguir de volta, podes escrever-lhe aqui.",
+    loadFailed: "Não foi possível carregar as tuas mensagens. Desliza para tentar outra vez.",
   },
 });
 
@@ -121,8 +162,13 @@ export default function MessagesScreen() {
       .channel(`inbox-${Date.now()}-${Math.random()}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "conversations" }, () => load())
       .subscribe();
+    // Back from the background: the live connection may have missed some
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") load();
+    });
     return () => {
       supabase.removeChannel(channel);
+      sub.remove();
     };
   }, [load]);
 
@@ -139,7 +185,10 @@ export default function MessagesScreen() {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return;
+    if (!user) {
+      setMutualsLoading(false);
+      return;
+    }
     const [{ data: following }, { data: followers }] = await Promise.all([
       supabase.from("follows").select("following_id").eq("follower_id", user.id).eq("status", "accepted"),
       supabase.from("follows").select("follower_id").eq("following_id", user.id).eq("status", "accepted"),

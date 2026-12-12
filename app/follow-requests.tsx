@@ -1,22 +1,21 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  TextInput,
   Alert,
   ActivityIndicator,
   ScrollView,
 } from "react-native";
+import { Text, TextInput } from "../components/ui/Text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { supabase } from "../lib/supabase";
 import { askForReviewSoon } from "../lib/review";
-import { PROFILE_COLUMNS } from "../lib/profilePrivacy";
+import { PROFILE_COLUMNS, myHiddenPeople } from "../lib/profilePrivacy";
 import { Profile } from "../lib/types";
 import { notify } from "../lib/notifications";
 import Avatar from "../components/Avatar";
@@ -85,6 +84,106 @@ const t = defineStrings({
     suggested: "Sugerencias para ti",
     newOnDanzo: "Nuevo en Danzo",
   },
+  de: {
+    error: "Hoppla",
+    acceptFailed: "Die Anfrage konnte nicht angenommen werden. Versuch es noch mal.",
+    declineFailed: "Die Anfrage konnte nicht abgelehnt werden. Versuch es noch mal.",
+    people: "Leute",
+    searchPlaceholder: "Leute suchen...",
+    noResults: "Niemand gefunden",
+    pendingRequests: "Folgeanfragen ({count})",
+    noRequests: "Keine Folgeanfragen",
+    findPeople: "Finde Leute zum Folgen",
+    followBack: "Zurückfolgen",
+    following: "Folge ich",
+    requested: "Angefragt",
+    accepted: "Angenommen",
+    followFailed: "Die Anfrage konnte nicht gesendet werden. Versuch es noch mal.",
+    recentSearches: "Letzte Suchen",
+    fromParties: "Von deinen Events",
+    atParty: "Bei {name}",
+    sharedParties: "{n} gemeinsame Events",
+    follow: "Folgen",
+    recentlyViewed: "Zuletzt angesehen",
+    clearAll: "Alle löschen",
+    suggested: "Vorschläge für dich",
+    newOnDanzo: "Neu bei Danzo",
+  },
+  fr: {
+    error: "Oups",
+    acceptFailed: "Impossible d'accepter la demande. Réessaie.",
+    declineFailed: "Impossible de refuser la demande. Réessaie.",
+    people: "Personnes",
+    searchPlaceholder: "Rechercher des personnes...",
+    noResults: "Aucun résultat",
+    pendingRequests: "Demandes d'abonnement ({count})",
+    noRequests: "Aucune demande d'abonnement",
+    findPeople: "Trouve des personnes à suivre",
+    followBack: "Suivre en retour",
+    following: "Suivi",
+    requested: "Demandé",
+    accepted: "Acceptée",
+    followFailed: "Impossible d'envoyer la demande. Réessaie.",
+    recentSearches: "Recherches récentes",
+    fromParties: "De tes événements",
+    atParty: "À {name}",
+    sharedParties: "{n} événements ensemble",
+    follow: "Suivre",
+    recentlyViewed: "Vus récemment",
+    clearAll: "Tout effacer",
+    suggested: "Suggestions pour toi",
+    newOnDanzo: "Nouveau sur Danzo",
+  },
+  it: {
+    error: "Ops",
+    acceptFailed: "Impossibile accettare la richiesta. Riprova.",
+    declineFailed: "Impossibile rifiutare la richiesta. Riprova.",
+    people: "Persone",
+    searchPlaceholder: "Cerca persone...",
+    noResults: "Nessuno trovato",
+    pendingRequests: "Richieste di follow ({count})",
+    noRequests: "Nessuna richiesta di follow",
+    findPeople: "Trova persone da seguire",
+    followBack: "Segui anche tu",
+    following: "Segui già",
+    requested: "Richiesto",
+    accepted: "Accettata",
+    followFailed: "Impossibile inviare la richiesta. Riprova.",
+    recentSearches: "Ricerche recenti",
+    fromParties: "Dai tuoi eventi",
+    atParty: "A {name}",
+    sharedParties: "{n} eventi insieme",
+    follow: "Segui",
+    recentlyViewed: "Visti di recente",
+    clearAll: "Cancella tutto",
+    suggested: "Suggeriti per te",
+    newOnDanzo: "Nuovo su Danzo",
+  },
+  pt: {
+    error: "Ups",
+    acceptFailed: "Não foi possível aceitar o pedido. Tenta de novo.",
+    declineFailed: "Não foi possível recusar o pedido. Tenta de novo.",
+    people: "Pessoas",
+    searchPlaceholder: "Procurar pessoas...",
+    noResults: "Não encontrámos ninguém",
+    pendingRequests: "Pedidos para seguir ({count})",
+    noRequests: "Não tens pedidos para seguir",
+    findPeople: "Encontra pessoas para seguir",
+    followBack: "Seguir também",
+    following: "A seguir",
+    requested: "Pedido",
+    accepted: "Aceite",
+    followFailed: "Não foi possível enviar o pedido. Tenta de novo.",
+    recentSearches: "Pesquisas recentes",
+    fromParties: "Dos teus eventos",
+    atParty: "Em {name}",
+    sharedParties: "{n} eventos juntos",
+    follow: "Seguir",
+    recentlyViewed: "Vistos recentemente",
+    clearAll: "Limpar tudo",
+    suggested: "Sugestões para ti",
+    newOnDanzo: "Novo no Danzo",
+  },
 });
 
 const HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
@@ -147,7 +246,10 @@ export default function FollowRequestsScreen() {
         .order("created_at", { ascending: false })
         .limit(30),
     ]);
-    const skip = new Set((mine ?? []).map((f: any) => f.following_id as string));
+    const skip = new Set([
+      ...(mine ?? []).map((f: any) => f.following_id as string),
+      ...(await myHiddenPeople(user.id)),
+    ]);
     setSuggested(((profs ?? []) as any[]).filter((p) => !skip.has(p.id)).slice(0, 10));
   }, []);
 
@@ -221,7 +323,7 @@ export default function FollowRequestsScreen() {
     if (request) {
       notify(request.follower_id, "follow_accepted");
     }
-    askForReviewSoon();
+    askForReviewSoon("follow_accept");
   }
 
   async function followBack(userId: string) {
@@ -304,10 +406,12 @@ export default function FollowRequestsScreen() {
       .ilike("username", `%${query.trim()}%`)
       .limit(20);
     if (myId) request = request.neq("id", myId);
-    const { data } = await request;
+    const [{ data }, hidden] = await Promise.all([request, myId ? myHiddenPeople(myId) : Promise.resolve([] as string[])]);
     // Guard against stale out-of-order responses
     if (latestQueryRef.current !== query) return;
-    setSearchResults((data as SearchResult[]) ?? []);
+    // Blocked either way, or they declined my request: they stay out of search
+    const skip = new Set(hidden);
+    setSearchResults(((data as SearchResult[]) ?? []).filter((r) => !skip.has(r.id)));
     setSearching(false);
     setSearchSettled(true);
   }
@@ -621,8 +725,6 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: fonts.caption,
     fontWeight: "600",
-    textTransform: "uppercase",
-    letterSpacing: 1,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.lg,
     paddingBottom: spacing.sm,
@@ -689,7 +791,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
     paddingHorizontal: spacing.lg,
     paddingVertical: 8,
-    borderRadius: radii.full,
+    borderRadius: 4,
     minHeight: 36,
     justifyContent: "center",
   },
@@ -703,7 +805,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     paddingHorizontal: spacing.md,
     paddingVertical: 7,
-    borderRadius: radii.full,
+    borderRadius: 4,
     minHeight: 36,
     justifyContent: "center",
   },

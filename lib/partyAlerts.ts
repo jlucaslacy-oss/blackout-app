@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "./supabase";
 import { sendPushToMany } from "./notifications";
 import { scalarList } from "./sparks";
-import { OFFICIAL_ACCOUNT_ID } from "./hosts";
+import { OFFICIAL_ACCOUNT_ID } from "./eventTime";
 
 // "Your friends are out": when you create or join a public party, your
 // followers who are within 5 km of it get a push so they can come too.
@@ -34,7 +34,7 @@ export async function announceParty(party: PartyInfo, kind: "created" | "joined"
     const { data: me } = await supabase.from("profiles").select("username").eq("id", user.id).single();
     if (!me?.username) return;
 
-    // Scheduled (host) events say when they start
+    // Scheduled events say when they start
     const later = party.starts_at && new Date(party.starts_at).getTime() > Date.now() + 10 * 60_000;
     const when = later
       ? new Date(party.starts_at!).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })

@@ -1,11 +1,11 @@
+import { logFunnel } from "../../lib/funnel";
+import { useBothGetWeek } from "../../lib/referral";
 import { useEffect, useState, useCallback, useRef } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   Pressable,
-  TextInput,
   Alert,
   FlatList,
   Dimensions,
@@ -16,6 +16,7 @@ import {
   useWindowDimensions,
   Share,
 } from "react-native";
+import { Text, TextInput } from "../../components/ui/Text";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
@@ -34,14 +35,20 @@ import Avatar from "../../components/Avatar";
 import CommentSheet from "../../components/CommentSheet";
 import PinchZoom from "../../components/PinchZoom";
 import Button from "../../components/Button";
-import { colors, spacing, fonts, radii } from "../../components/theme";
+import { colors, spacing, fonts, radii, type } from "../../components/theme";
+import AnswersCard from "../../components/AnswersCard";
 import { getWeekendPref, setWeekendReminders } from "../../lib/weekendReminders";
+import { useMembership } from "../../lib/membership";
 import { defineStrings } from "../../lib/i18n";
+import { useFreeUntil } from "../../lib/freeUntil";
 import SparkIcon from "../../components/SparkIcon";
 import { usePlus } from "../../lib/plus";
 
 import { a11y } from "../../lib/a11y";
 import { VerifiedBadge } from "../../components/VerifiedBadge";
+import AddEmailSheet from "../../components/AddEmailSheet";
+import { myEmail } from "../../lib/email";
+import { openWriteReview } from "../../lib/review";
 const t = defineStrings({
   en: {
     viewComments: (p) => (p.n === 1 ? "View 1 comment" : `View all ${p.n} comments`),
@@ -53,6 +60,10 @@ const t = defineStrings({
     usernameTaken: "That username is taken",
     saveFailed: "Couldn't save. Try again.",
     account: "Account",
+    emailRow: "Email",
+    rate: "Rate Danzo",
+    rateSub: "A review helps more people find us",
+    addEmail: "Add your email",
     cancel: "Cancel",
     delete: "Delete",
     options: "Options",
@@ -72,15 +83,27 @@ const t = defineStrings({
     noOneYet: "No one here yet",
     settings: "Settings",
     logOut: "Log out",
+    demoQuestions: "App Review: see the questions",
+    demoQuestionsSub: "What every new account answers",
+    demoPaywall: "App Review: see the paywall",
+    demoPaywallSub: "Danzo+ is required for every account. This demo is exempt.",
+    answers: "About you",
+    answersSub: "Interests, what you like to do and more",
+    applications: "Applications",
+    applicationsSub: "Review who joins Danzo",
     weekendReminders: "Weekend reminders",
     weekendRemindersSub: "Thursday–Saturday heads-ups",
     notifDisabled: "Notifications are off for Danzo. Turn them on in your iPhone Settings.",
     privacy: "Privacy",
     terms: "Terms of Use",
     plusSub: "Unlimited sparks, 48h matches",
-    hostTools: "Host tools",
-    hostToolsSub: "For bars, run clubs, cafés and venues",
+    plusExempt: "Included with your account. You don't pay.",
+    invite: "Refer a friend",
+    inviteSub: "Get a week of Danzo+ on us for each one. No limit.",
+    referBtn: "Refer a friend, get a week on us",
+    referBtnBoth: "Bring a friend, you both get a week",
     plusActive: "Active",
+    freeUntil: "Free until {date}",
     shareProfile: "Share profile",
     shareMsg: "I'm on Danzo as @{username}. See who's out and come say hi: {url}",
     emptyTitle: "Share your first photo",
@@ -97,6 +120,10 @@ const t = defineStrings({
     usernameTaken: "Ese nombre de usuario ya está ocupado",
     saveFailed: "No se pudo guardar. Intenta de nuevo.",
     account: "Cuenta",
+    emailRow: "Correo",
+    rate: "Califica Danzo",
+    rateSub: "Una reseña ayuda a que más gente nos encuentre",
+    addEmail: "Agrega tu correo",
     cancel: "Cancelar",
     delete: "Eliminar",
     options: "Opciones",
@@ -116,20 +143,272 @@ const t = defineStrings({
     noOneYet: "Aún no hay nadie",
     settings: "Configuración",
     logOut: "Cerrar sesión",
+    demoQuestions: "App Review: ver las preguntas",
+    demoQuestionsSub: "Lo que contesta cada cuenta nueva",
+    demoPaywall: "App Review: ver el paywall",
+    demoPaywallSub: "Danzo+ es obligatorio para todas las cuentas. Este demo está exento.",
+    answers: "Sobre ti",
+    answersSub: "Intereses, lo que te gusta hacer y más",
+    applications: "Solicitudes",
+    applicationsSub: "Revisa quién entra a Danzo",
     weekendReminders: "Avisos de fin de semana",
     weekendRemindersSub: "Recordatorios de jueves a sábado",
     notifDisabled: "Las notificaciones de Danzo están apagadas. Actívalas en Ajustes de tu iPhone.",
     privacy: "Privacidad",
     terms: "Términos de uso",
     plusSub: "Sparks ilimitados, matches de 48h",
-    hostTools: "Herramientas de host",
-    hostToolsSub: "Para bares, run clubs, cafés y venues",
+    plusExempt: "Incluido con tu cuenta. No pagas.",
+    invite: "Invita a un amigo",
+    inviteSub: "Te damos una semana de Danzo+ por cada uno. Sin límite.",
+    referBtn: "Invita a un amigo, te damos una semana",
+    referBtnBoth: "Trae a un amigo, los dos reciben una semana",
     plusActive: "Activo",
+    freeUntil: "Gratis hasta el {date}",
     shareProfile: "Compartir perfil",
     shareMsg: "Estoy en Danzo como @{username}. Mira quién salió y ven a saludar: {url}",
     emptyTitle: "Comparte tu primera foto",
     emptySub: "Sube una foto de donde estás. Las fotos de eventos se borran cuando termina el evento.",
     emptyCta: "Subir foto",
+  },
+  de: {
+    viewComments: (p) => (p.n === 1 ? "1 Kommentar ansehen" : `Alle ${p.n} Kommentare ansehen`),
+    error: "Hoppla",
+    usernameEmpty: "Der Benutzername darf nicht leer sein",
+    usernameMin: "Mindestens {min} Zeichen",
+    usernameMax: "Höchstens {max} Zeichen",
+    usernameChars: "Nur Kleinbuchstaben, Zahlen, Punkte und Unterstriche",
+    usernameTaken: "Dieser Benutzername ist vergeben",
+    saveFailed: "Speichern fehlgeschlagen. Versuch es nochmal.",
+    account: "Konto",
+    emailRow: "E-Mail",
+    rate: "Danzo bewerten",
+    rateSub: "Eine Bewertung hilft mehr Leuten, uns zu finden",
+    addEmail: "E-Mail hinzufügen",
+    cancel: "Abbrechen",
+    delete: "Löschen",
+    options: "Optionen",
+    deletePost: "Post löschen",
+    deletePostConfirm: "Bist du sicher? Das kann nicht rückgängig gemacht werden.",
+    deletePostFailed: "Post konnte nicht gelöscht werden. Versuch es nochmal.",
+    posts: "Posts",
+    followers: "Follower",
+    following: "Folge ich",
+    usernamePlaceholder: "Benutzername",
+    bioPlaceholder: "Bio (optional)",
+    save: "Speichern",
+    editProfile: "Profil bearbeiten",
+    changePhoto: "Foto ändern",
+    allYourPhotos: "Alle deine Posts",
+    comment: "Kommentieren",
+    noOneYet: "Noch niemand hier",
+    settings: "Einstellungen",
+    logOut: "Abmelden",
+    demoQuestions: "App Review: Fragen ansehen",
+    demoQuestionsSub: "Was jedes neue Konto beantwortet",
+    demoPaywall: "App Review: Paywall ansehen",
+    demoPaywallSub: "Danzo+ ist für jedes Konto Pflicht. Diese Demo ist ausgenommen.",
+    answers: "Über dich",
+    answersSub: "Interessen, was du gern machst und mehr",
+    applications: "Anfragen",
+    applicationsSub: "Prüfe, wer Danzo beitritt",
+    weekendReminders: "Wochenend-Erinnerungen",
+    weekendRemindersSub: "Hinweise von Donnerstag bis Samstag",
+    notifDisabled: "Mitteilungen für Danzo sind aus. Schalte sie in den iPhone-Einstellungen ein.",
+    privacy: "Datenschutz",
+    terms: "Nutzungsbedingungen",
+    plusSub: "Unbegrenzte Sparks, 48h-Matches",
+    plusExempt: "In deinem Konto enthalten. Du zahlst nichts.",
+    invite: "Freund einladen",
+    inviteSub: "Für jeden bekommst du eine Woche Danzo+ gratis. Ohne Limit.",
+    referBtn: "Lade einen Freund ein, hol dir eine Woche gratis",
+    referBtnBoth: "Bring einen Freund mit, ihr bekommt beide eine Woche",
+    plusActive: "Aktiv",
+    freeUntil: "Gratis bis {date}",
+    shareProfile: "Profil teilen",
+    shareMsg: "Ich bin auf Danzo als @{username}. Sieh, wer unterwegs ist, und sag Hallo: {url}",
+    emptyTitle: "Teile dein erstes Foto",
+    emptySub: "Poste, wo du heute Abend bist. Event-Fotos verschwinden, wenn das Event endet.",
+    emptyCta: "Foto posten",
+  },
+  fr: {
+    viewComments: (p) => (p.n === 1 ? "Voir 1 commentaire" : `Voir les ${p.n} commentaires`),
+    error: "Oups",
+    usernameEmpty: "Le nom d'utilisateur ne peut pas être vide",
+    usernameMin: "Au moins {min} caractères",
+    usernameMax: "{max} caractères max",
+    usernameChars: "Seulement minuscules, chiffres, points et tirets bas",
+    usernameTaken: "Ce nom d'utilisateur est déjà pris",
+    saveFailed: "Impossible d'enregistrer. Réessaie.",
+    account: "Compte",
+    emailRow: "E-mail",
+    rate: "Noter Danzo",
+    rateSub: "Un avis aide plus de gens à nous trouver",
+    addEmail: "Ajoute ton e-mail",
+    cancel: "Annuler",
+    delete: "Supprimer",
+    options: "Options",
+    deletePost: "Supprimer le post",
+    deletePostConfirm: "Tu es sûr ? C'est irréversible.",
+    deletePostFailed: "Impossible de supprimer le post. Réessaie.",
+    posts: "Posts",
+    followers: "Abonnés",
+    following: "Abonnements",
+    usernamePlaceholder: "Nom d'utilisateur",
+    bioPlaceholder: "Bio (facultatif)",
+    save: "Enregistrer",
+    editProfile: "Modifier le profil",
+    changePhoto: "Changer la photo",
+    allYourPhotos: "Tous tes posts",
+    comment: "Commenter",
+    noOneYet: "Personne ici pour l'instant",
+    settings: "Réglages",
+    logOut: "Se déconnecter",
+    demoQuestions: "App Review : voir les questions",
+    demoQuestionsSub: "Ce à quoi répond chaque nouveau compte",
+    demoPaywall: "App Review : voir le paywall",
+    demoPaywallSub: "Danzo+ est obligatoire pour chaque compte. Cette démo en est exemptée.",
+    answers: "À propos de toi",
+    answersSub: "Centres d'intérêt, ce que tu aimes faire et plus",
+    applications: "Demandes",
+    applicationsSub: "Vérifie qui rejoint Danzo",
+    weekendReminders: "Rappels du week-end",
+    weekendRemindersSub: "Alertes du jeudi au samedi",
+    notifDisabled: "Les notifications de Danzo sont désactivées. Active-les dans les Réglages de ton iPhone.",
+    privacy: "Confidentialité",
+    terms: "Conditions d'utilisation",
+    plusSub: "Sparks illimités, matchs de 48 h",
+    plusExempt: "Inclus avec ton compte. Tu ne paies rien.",
+    invite: "Parrainer un ami",
+    inviteSub: "Une semaine de Danzo+ offerte pour chacun. Sans limite.",
+    referBtn: "Parraine un ami, gagne une semaine offerte",
+    referBtnBoth: "Invite un ami, vous gagnez tous deux une semaine",
+    plusActive: "Actif",
+    freeUntil: "Gratuit jusqu'au {date}",
+    shareProfile: "Partager le profil",
+    shareMsg: "Je suis sur Danzo : @{username}. Vois qui est de sortie et viens dire bonjour : {url}",
+    emptyTitle: "Partage ta première photo",
+    emptySub: "Poste là où tu es ce soir. Les photos d'événements disparaissent à la fin de l'événement.",
+    emptyCta: "Poster une photo",
+  },
+  it: {
+    viewComments: (p) => (p.n === 1 ? "Vedi 1 commento" : `Vedi tutti i ${p.n} commenti`),
+    error: "Ops",
+    usernameEmpty: "Il nome utente non può essere vuoto",
+    usernameMin: "Almeno {min} caratteri",
+    usernameMax: "Massimo {max} caratteri",
+    usernameChars: "Solo lettere minuscole, numeri, punti e trattini bassi",
+    usernameTaken: "Questo nome utente è già in uso",
+    saveFailed: "Impossibile salvare. Riprova.",
+    account: "Account",
+    emailRow: "Email",
+    rate: "Valuta Danzo",
+    rateSub: "Una recensione aiuta più persone a trovarci",
+    addEmail: "Aggiungi la tua email",
+    cancel: "Annulla",
+    delete: "Elimina",
+    options: "Opzioni",
+    deletePost: "Elimina post",
+    deletePostConfirm: "Sei sicuro? Non si può annullare.",
+    deletePostFailed: "Impossibile eliminare il post. Riprova.",
+    posts: "Post",
+    followers: "Follower",
+    following: "Seguiti",
+    usernamePlaceholder: "Nome utente",
+    bioPlaceholder: "Bio (facoltativa)",
+    save: "Salva",
+    editProfile: "Modifica profilo",
+    changePhoto: "Cambia foto",
+    allYourPhotos: "Tutti i tuoi post",
+    comment: "Commenta",
+    noOneYet: "Ancora nessuno qui",
+    settings: "Impostazioni",
+    logOut: "Esci",
+    demoQuestions: "App Review: vedi le domande",
+    demoQuestionsSub: "A cosa risponde ogni nuovo account",
+    demoPaywall: "App Review: vedi il paywall",
+    demoPaywallSub: "Danzo+ è obbligatorio per ogni account. Questa demo è esente.",
+    answers: "Su di te",
+    answersSub: "Interessi, cosa ti piace fare e altro",
+    applications: "Richieste",
+    applicationsSub: "Controlla chi entra in Danzo",
+    weekendReminders: "Promemoria del weekend",
+    weekendRemindersSub: "Avvisi da giovedì a sabato",
+    notifDisabled: "Le notifiche di Danzo sono disattivate. Attivale nelle Impostazioni dell'iPhone.",
+    privacy: "Privacy",
+    terms: "Termini d'uso",
+    plusSub: "Sparks illimitati, match di 48h",
+    plusExempt: "Incluso nel tuo account. Non paghi.",
+    invite: "Invita un amico",
+    inviteSub: "Ti regaliamo una settimana di Danzo+ per ognuno. Senza limiti.",
+    referBtn: "Invita un amico, ricevi una settimana in regalo",
+    referBtnBoth: "Porta un amico, ricevete entrambi una settimana",
+    plusActive: "Attivo",
+    freeUntil: "Gratis fino al {date}",
+    shareProfile: "Condividi profilo",
+    shareMsg: "Sono su Danzo come @{username}. Guarda chi è in giro e vieni a salutare: {url}",
+    emptyTitle: "Condividi la tua prima foto",
+    emptySub: "Pubblica dove sei stasera. Le foto degli eventi spariscono quando l'evento finisce.",
+    emptyCta: "Pubblica una foto",
+  },
+  pt: {
+    viewComments: (p) => (p.n === 1 ? "Ver 1 comentário" : `Ver os ${p.n} comentários`),
+    error: "Ups",
+    usernameEmpty: "O nome de utilizador não pode estar vazio",
+    usernameMin: "Pelo menos {min} caracteres",
+    usernameMax: "Máximo {max} caracteres",
+    usernameChars: "Só minúsculas, números, pontos e underscores",
+    usernameTaken: "Esse nome de utilizador já está ocupado",
+    saveFailed: "Não foi possível guardar. Tenta outra vez.",
+    account: "Conta",
+    emailRow: "Email",
+    rate: "Avalia o Danzo",
+    rateSub: "Uma avaliação ajuda mais pessoas a encontrar-nos",
+    addEmail: "Adiciona o teu email",
+    cancel: "Cancelar",
+    delete: "Eliminar",
+    options: "Opções",
+    deletePost: "Eliminar publicação",
+    deletePostConfirm: "Tens a certeza? Isto não pode ser desfeito.",
+    deletePostFailed: "Não foi possível eliminar a publicação. Tenta outra vez.",
+    posts: "Publicações",
+    followers: "Seguidores",
+    following: "A seguir",
+    usernamePlaceholder: "Nome de utilizador",
+    bioPlaceholder: "Bio (opcional)",
+    save: "Guardar",
+    editProfile: "Editar perfil",
+    changePhoto: "Mudar foto",
+    allYourPhotos: "Todas as tuas publicações",
+    comment: "Comentar",
+    noOneYet: "Ainda não há ninguém",
+    settings: "Definições",
+    logOut: "Terminar sessão",
+    demoQuestions: "App Review: ver as perguntas",
+    demoQuestionsSub: "O que cada conta nova responde",
+    demoPaywall: "App Review: ver o paywall",
+    demoPaywallSub: "O Danzo+ é obrigatório para todas as contas. Esta demo está isenta.",
+    answers: "Sobre ti",
+    answersSub: "Interesses, o que gostas de fazer e mais",
+    applications: "Pedidos",
+    applicationsSub: "Revê quem entra no Danzo",
+    weekendReminders: "Avisos de fim de semana",
+    weekendRemindersSub: "Lembretes de quinta a sábado",
+    notifDisabled: "As notificações do Danzo estão desligadas. Ativa-as nas Definições do iPhone.",
+    privacy: "Privacidade",
+    terms: "Termos de utilização",
+    plusSub: "Sparks ilimitados, matches de 48h",
+    plusExempt: "Incluído na tua conta. Não pagas.",
+    invite: "Convida um amigo",
+    inviteSub: "Damos-te uma semana de Danzo+ por cada um. Sem limite.",
+    referBtn: "Convida um amigo, ganha uma semana",
+    referBtnBoth: "Traz um amigo, ambos ganham uma semana",
+    plusActive: "Ativo",
+    freeUntil: "Grátis até {date}",
+    shareProfile: "Partilhar perfil",
+    shareMsg: "Estou no Danzo como @{username}. Vê quem está a sair e vem dizer olá: {url}",
+    emptyTitle: "Partilha a tua primeira foto",
+    emptySub: "Publica onde estás esta noite. As fotos de eventos desaparecem quando o evento acaba.",
+    emptyCta: "Publicar foto",
   },
 });
 
@@ -207,7 +486,15 @@ export default function ProfileScreen() {
   const [pagerLocked, setPagerLocked] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [emailSheet, setEmailSheet] = useState(false);
+  const [myMail, setMyMail] = useState<string | null>(null);
+  useEffect(() => {
+    if (settingsVisible) myEmail().then(setMyMail);
+  }, [settingsVisible]);
   const plus = usePlus();
+  const freeUntil = useFreeUntil();
+  const member = useMembership();
+  const bothWeeks = useBothGetWeek();
   const [weekendOn, setWeekendOn] = useState(false);
   useEffect(() => {
     if (settingsVisible) getWeekendPref().then((v) => setWeekendOn(v === "on"));
@@ -471,7 +758,19 @@ export default function ProfileScreen() {
 
   async function signOut() {
     setSettingsVisible(false);
-    await supabase.auth.signOut();
+    logFunnel("logout");
+    // This phone stops getting the account's pushes
+    if (profile?.id) {
+      try {
+        await Promise.race([
+          supabase.from("profile_private").update({ push_token: null }).eq("id", profile.id),
+          new Promise((r) => setTimeout(r, 3000)),
+        ]);
+      } catch {}
+    }
+    const { error } = await supabase.auth.signOut();
+    // No signal: at least close the session on this phone
+    if (error) await supabase.auth.signOut({ scope: "local" });
   }
 
   function showPostMenu(postId: string) {
@@ -658,19 +957,6 @@ export default function ProfileScreen() {
           {usernameError ? (
             <Text style={styles.inputError}>{usernameError}</Text>
           ) : null}
-          <View style={styles.fieldLabelRow}>
-            <Text style={styles.fieldLabel}>Bio</Text>
-            <Text style={styles.fieldCount}>{bio.length}/150</Text>
-          </View>
-          <TextInput
-            style={[styles.editInput, styles.bioInput]}
-            value={bio}
-            onChangeText={setBio}
-            placeholder={t("bioPlaceholder")}
-            placeholderTextColor={colors.textDim}
-            maxLength={150}
-            multiline
-          />
           <View style={styles.editButtons}>
             <Button
               title={t("save")}
@@ -693,8 +979,14 @@ export default function ProfileScreen() {
         </View>
       ) : (
         <View style={styles.infoSection}>
-          {profile?.bio ? (
-            <Text style={styles.bio}>{profile.bio}</Text>
+          {/* Answers replace the bio; older profiles keep their bio */}
+          {profile?.id ? (
+            <AnswersCard
+              userId={profile.id}
+              myId={null}
+              onEdit={() => router.push("/questions?edit=1")}
+              fallback={profile?.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
+            />
           ) : null}
           <View style={styles.editRow}>
             <TouchableOpacity
@@ -714,6 +1006,16 @@ export default function ProfileScreen() {
               <Text style={styles.headerBtnText}>{t("shareProfile")}</Text>
             </TouchableOpacity>
           </View>
+          {/* Referrals (1.0.19): always here, so people can invite again and again */}
+          <TouchableOpacity
+            style={styles.referBtn}
+            onPress={() => router.push("/invite")}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+          >
+            <Ionicons name="gift-outline" size={18} color={colors.text} />
+            <Text style={styles.headerBtnText}>{t(bothWeeks ? "referBtnBoth" : "referBtn")}</Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -1054,7 +1356,63 @@ export default function ProfileScreen() {
             <View style={styles.settingsHandle} />
             <Text style={styles.settingsTitle}>{t("settings")}</Text>
 
-            {plus.info.enabled && (
+            {member.isDemo && (
+              <TouchableOpacity
+                style={styles.settingsRow}
+                onPress={() => {
+                  setSettingsVisible(false);
+                  router.push("/questions?preview=1");
+                }}
+              >
+                <Ionicons name="list-outline" size={22} color={colors.textSecondary} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.settingsRowTitle}>{t("demoQuestions")}</Text>
+                  <Text style={styles.settingsSub}>{t("demoQuestionsSub")}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+              </TouchableOpacity>
+            )}
+            {member.isDemo && (
+              <TouchableOpacity
+                style={styles.settingsRow}
+                onPress={() => {
+                  setSettingsVisible(false);
+                  router.push("/join?preview=1");
+                }}
+              >
+                <Ionicons name="card-outline" size={22} color={colors.textSecondary} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.settingsRowTitle}>{t("demoPaywall")}</Text>
+                  <Text style={styles.settingsSub}>{t("demoPaywallSub")}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+              </TouchableOpacity>
+            )}
+
+            <TouchableOpacity
+              style={styles.settingsRow}
+              onPress={() => {
+                setSettingsVisible(false);
+                router.push("/questions?edit=1");
+              }}
+            >
+              <Ionicons name="person-circle-outline" size={22} color={colors.textSecondary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.settingsRowTitle}>{t("answers")}</Text>
+                <Text style={styles.settingsSub}>{t("answersSub")}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+            </TouchableOpacity>
+
+            {member.exempt && !plus.info.active ? (
+              <View style={styles.settingsRow}>
+                <SparkIcon size={22} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.settingsRowTitle}>Danzo+</Text>
+                  <Text style={styles.settingsSub}>{t("plusExempt")}</Text>
+                </View>
+              </View>
+            ) : plus.info.enabled && member.canParticipate && (
               <TouchableOpacity
                 style={styles.settingsRow}
                 onPress={() => {
@@ -1065,7 +1423,9 @@ export default function ProfileScreen() {
                 <SparkIcon size={22} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.settingsRowTitle}>Danzo+</Text>
-                  <Text style={styles.settingsSub}>{plus.info.active ? t("plusActive") : t("plusSub")}</Text>
+                  <Text style={styles.settingsSub}>
+                    {plus.info.active ? t("plusActive") : freeUntil ? t("freeUntil", { date: freeUntil }) : t("plusSub")}
+                  </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
               </TouchableOpacity>
@@ -1075,13 +1435,13 @@ export default function ProfileScreen() {
               style={styles.settingsRow}
               onPress={() => {
                 setSettingsVisible(false);
-                router.push("/host");
+                router.push("/invite");
               }}
             >
-              <Ionicons name="storefront-outline" size={22} color={colors.textSecondary} />
+              <Ionicons name="gift-outline" size={22} color={colors.textSecondary} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.settingsRowTitle}>{t("hostTools")}</Text>
-                <Text style={styles.settingsSub}>{t("hostToolsSub")}</Text>
+                <Text style={styles.settingsRowTitle}>{t("invite")}</Text>
+                <Text style={styles.settingsSub}>{t("inviteSub")}</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
             </TouchableOpacity>
@@ -1140,6 +1500,24 @@ export default function ProfileScreen() {
             <TouchableOpacity
               style={styles.settingsRow}
               onPress={() => {
+                if (myMail) return;
+                setSettingsVisible(false);
+                setTimeout(() => setEmailSheet(true), 350);
+              }}
+              disabled={!!myMail}
+              accessibilityRole="button"
+            >
+              <Ionicons name="mail-outline" size={22} color={colors.textSecondary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.settingsRowTitle}>{t("emailRow")}</Text>
+                <Text style={styles.settingsSub} numberOfLines={1}>{myMail ?? t("addEmail")}</Text>
+              </View>
+              {!myMail && <Ionicons name="chevron-forward" size={18} color={colors.textDim} />}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.settingsRow}
+              onPress={() => {
                 setSettingsVisible(false);
                 router.push("/account");
               }}
@@ -1150,6 +1528,22 @@ export default function ProfileScreen() {
                 color={colors.textSecondary}
               />
               <Text style={styles.settingsText}>{t("account")}</Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.settingsRow}
+              onPress={() => {
+                setSettingsVisible(false);
+                openWriteReview("settings");
+              }}
+              accessibilityRole="button"
+            >
+              <Ionicons name="star-outline" size={22} color={colors.textSecondary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.settingsRowTitle}>{t("rate")}</Text>
+                <Text style={styles.settingsSub}>{t("rateSub")}</Text>
+              </View>
               <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
             </TouchableOpacity>
 
@@ -1164,6 +1558,14 @@ export default function ProfileScreen() {
           </View>
         </TouchableOpacity>
       </Modal>
+      <AddEmailSheet
+        visible={emailSheet}
+        origin="settings"
+        onClose={(added) => {
+          setEmailSheet(false);
+          if (added) myEmail().then(setMyMail);
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -1183,9 +1585,8 @@ const styles = StyleSheet.create({
   topBarTitle: {
     flex: 1,
     color: colors.text,
-    fontSize: 22,
-    fontWeight: "800",
-    letterSpacing: -0.3,
+    fontFamily: type.serif,
+    fontSize: 30,
   },
   headerBtn: {
     flex: 1,
@@ -1234,7 +1635,7 @@ const styles = StyleSheet.create({
   emptyCta: {
     marginTop: spacing.xl,
     backgroundColor: colors.text,
-    borderRadius: radii.full,
+    borderRadius: 4,
     paddingVertical: 12,
     paddingHorizontal: spacing.xxl,
   },
@@ -1277,8 +1678,7 @@ const styles = StyleSheet.create({
   stat: { alignItems: "center" },
   statNumber: {
     color: colors.text,
-    fontSize: 20,
-    fontWeight: "800",
+    fontSize: 23, fontFamily: type.serif,
   },
   statLabel: {
     color: colors.textMuted,
@@ -1291,13 +1691,23 @@ const styles = StyleSheet.create({
   },
   username: {
     color: colors.text,
-    fontSize: fonts.title,
-    fontWeight: "700",
+    fontSize: 28, fontFamily: type.serif,
   },
   bio: {
     color: colors.textSecondary,
     fontSize: fonts.small,
     marginTop: spacing.xs,
+  },
+  referBtn: {
+    minHeight: 38,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    flexDirection: "row",
+    gap: spacing.sm,
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: spacing.sm,
   },
   editRow: {
     flexDirection: "row",
@@ -1368,8 +1778,6 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: fonts.caption,
     fontWeight: "600",
-    textTransform: "uppercase",
-    letterSpacing: 1,
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
     borderTopWidth: 1,

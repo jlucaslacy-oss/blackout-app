@@ -1,7 +1,13 @@
-import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  Modal,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { Text } from "./ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Button from "./Button";
-import { colors, fonts, radii, spacing } from "./theme";
+import { colors, fonts, radii, spacing, type } from "./theme";
 
 type Props = {
   visible: boolean;
@@ -72,7 +78,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     marginBottom: spacing.xl,
   },
-  title: { color: colors.text, fontSize: fonts.title, fontWeight: "800" },
+  title: { color: colors.text, fontSize: 28, fontFamily: type.serif, },
   steps: { gap: spacing.xl, marginTop: spacing.xl, marginBottom: spacing.xxl },
   step: { flexDirection: "row", gap: spacing.md },
   number: {

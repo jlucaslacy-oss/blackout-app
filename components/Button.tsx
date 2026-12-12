@@ -1,11 +1,11 @@
 import {
   TouchableOpacity,
-  Text,
   StyleSheet,
   ActivityIndicator,
   ViewStyle,
 } from "react-native";
-import { colors, radii, fonts } from "./theme";
+import { Text } from "./ui/Text";
+import { colors, radii, fonts, type } from "./theme";
 
 type Variant = "primary" | "secondary" | "outline";
 
@@ -18,6 +18,8 @@ interface Props {
   style?: ViewStyle;
   // Smaller text/height for rows of buttons (profile headers)
   compact?: boolean;
+  // On the ivory (paper) screens: black button with ivory text
+  onPaper?: boolean;
 }
 
 export default function Button({
@@ -28,6 +30,7 @@ export default function Button({
   disabled = false,
   style,
   compact = false,
+  onPaper = false,
 }: Props) {
   const isDisabled = disabled || loading;
 
@@ -40,6 +43,8 @@ export default function Button({
         variant === "outline" && styles.outline,
         isDisabled && styles.disabled,
         compact && styles.compact,
+        onPaper && variant === "primary" && styles.primaryPaper,
+        onPaper && variant !== "primary" && styles.outlinePaper,
         style,
       ]}
       onPress={onPress}
@@ -48,7 +53,7 @@ export default function Button({
     >
       {loading ? (
         <ActivityIndicator
-          color={variant === "primary" ? colors.background : colors.text}
+          color={onPaper ? (variant === "primary" ? colors.paper : colors.ink) : variant === "primary" ? colors.background : colors.text}
         />
       ) : (
         <Text
@@ -57,6 +62,7 @@ export default function Button({
             variant === "outline" && styles.outlineText,
             variant === "secondary" && styles.secondaryText,
             compact && styles.compactText,
+            onPaper && (variant === "primary" ? styles.primaryPaperText : styles.outlinePaperText),
           ]}
         >
           {title}
@@ -68,11 +74,12 @@ export default function Button({
 
 const styles = StyleSheet.create({
   base: {
-    padding: 16,
-    borderRadius: radii.md,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: radii.sm,
     alignItems: "center",
     justifyContent: "center",
-    minHeight: 52,
+    minHeight: 48,
   },
   primary: {
     backgroundColor: colors.accent,
@@ -99,9 +106,12 @@ const styles = StyleSheet.create({
   text: {
     color: colors.background,
     fontSize: fonts.body,
-    fontWeight: "700",
-    letterSpacing: 1,
+    fontFamily: type.sansSemi,
   },
+  primaryPaper: { backgroundColor: colors.ink },
+  primaryPaperText: { color: colors.paper },
+  outlinePaper: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.rule },
+  outlinePaperText: { color: colors.ink },
   outlineText: {
     color: colors.accent,
   },

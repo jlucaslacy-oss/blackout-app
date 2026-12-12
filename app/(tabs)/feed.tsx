@@ -1,7 +1,10 @@
+import { logFunnel } from "../../lib/funnel";
+import BringCard from "../../components/BringCard";
+import { closeFeedCard, feedCardDue } from "../../lib/bringCards";
+import { shareInvite } from "../../lib/inviteShare";
 import { useEffect, useState, useCallback, useRef, memo } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   FlatList,
   TouchableOpacity,
@@ -12,10 +15,12 @@ import {
   Modal,
   useWindowDimensions,
 } from "react-native";
+import { Text } from "../../components/ui/Text";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect, useNavigation } from "expo-router";
 import { Image } from "expo-image";
+import { usePhotoRatio } from "../../lib/photoRatio";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { GestureDetector, Gesture, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, {
@@ -32,13 +37,13 @@ import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
 import { supabase } from "../../lib/supabase";
 import { askForReviewSoon } from "../../lib/review";
-import { PROFILE_COLUMNS, myBlockedUsers } from "../../lib/profilePrivacy";
+import { PROFILE_COLUMNS, myHiddenPeople } from "../../lib/profilePrivacy";
 import { Post, Profile, NearbyPeda } from "../../lib/types";
 import { notify } from "../../lib/notifications";
 import Avatar from "../../components/Avatar";
 import CommentSheet from "../../components/CommentSheet";
 import PinchZoom from "../../components/PinchZoom";
-import { colors, spacing, fonts, radii, layout } from "../../components/theme";
+import { colors, spacing, fonts, radii, layout, type } from "../../components/theme";
 import { defineStrings, formatDistance, timeAgo } from "../../lib/i18n";
 import { fetchUnreadConversations } from "../../lib/messages";
 import { announceParty } from "../../lib/partyAlerts";
@@ -46,6 +51,7 @@ import { FEATURES } from "../../lib/features";
 
 import { a11y } from "../../lib/a11y";
 import { VerifiedBadge } from "../../components/VerifiedBadge";
+import { memberCounts } from "../../lib/shareCard";
 const t = defineStrings({
   en: {
     messages: "Messages",
@@ -60,7 +66,7 @@ const t = defineStrings({
     emptySub: "In the meantime, see what's happening",
     nearbyLabel: "EVENTS NEAR YOU",
     distance: "{d}",
-    people: (p) => `${p.n} ${p.n === 1 ? "person" : "people"}`,
+    people: (p) => `${p.n} members going`,
     join: "Join",
     whoToFollow: "WHO TO FOLLOW",
     newToDanzo: "New to Danzo",
@@ -81,6 +87,9 @@ const t = defineStrings({
     reportFailed: "Couldn't send the report. Try again.",
     thanks: "Thanks",
     reportSent: "Your report was sent",
+    bringTitle: "Danzo is better with your people",
+    bringBody: "Bring someone who wants to go out too.",
+    bringCta: "Invite a friend",
     loadFailed: "Couldn't load",
     tapRetry: "Tap to retry",
     comment: "Comment",
@@ -98,7 +107,7 @@ const t = defineStrings({
     emptySub: "Mientras tanto, mira lo que está pasando",
     nearbyLabel: "EVENTOS ACTIVOS CERCA DE TI",
     distance: "a {d}",
-    people: (p) => `${p.n} ${p.n === 1 ? "persona" : "personas"}`,
+    people: (p) => `${p.n} miembros van`,
     join: "Únete",
     whoToFollow: "A QUIÉN SEGUIR",
     newToDanzo: "Nuevo en Danzo",
@@ -119,8 +128,175 @@ const t = defineStrings({
     reportFailed: "No se pudo enviar el reporte. Inténtalo de nuevo.",
     thanks: "Gracias",
     reportSent: "Tu reporte fue enviado",
+    bringTitle: "Danzo es mejor con tu gente",
+    bringBody: "Trae a alguien que también quiera salir.",
+    bringCta: "Invitar a un amigo",
     loadFailed: "No se pudo cargar",
     tapRetry: "Toca para reintentar",
+    comment: "Comentar",
+  },
+  de: {
+    messages: "Nachrichten",
+    activity: "Aktivität",
+    viewComments: (p) => (p.n === 1 ? "1 Kommentar ansehen" : `Alle ${p.n} Kommentare ansehen`),
+    ending: "endet gleich",
+    endsInHours: "endet in {n} Std.",
+    endsInMins: "endet in {n} Min.",
+    oops: "Hoppla",
+    joinFailed: "Beitreten hat nicht geklappt. Versuch es nochmal.",
+    emptyTitle: "Noch ist es ruhig…",
+    emptySub: "Schau dir in der Zwischenzeit an, was los ist",
+    nearbyLabel: "EVENTS IN DEINER NÄHE",
+    distance: "{d}",
+    people: (p) => `${p.n} ${p.n === 1 ? "Mitglied geht" : "Mitglieder gehen"} hin`,
+    join: "Beitreten",
+    whoToFollow: "WEM DU FOLGEN KANNST",
+    newToDanzo: "Neu bei Danzo",
+    requested: "Angefragt",
+    follow: "Folgen",
+    postSomething: "Poste etwas",
+    reportTitle: "Post melden",
+    reportWhy: "Warum meldest du diesen Post?",
+    inappropriate: "Unangemessen",
+    spam: "Spam",
+    harassment: "Belästigung",
+    cancel: "Abbrechen",
+    deleteTitle: "Post löschen",
+    deleteConfirm: "Bist du sicher? Das kann nicht rückgängig gemacht werden.",
+    delete: "Löschen",
+    error: "Hoppla",
+    deleteFailed: "Post konnte nicht gelöscht werden. Versuch es nochmal.",
+    reportFailed: "Meldung konnte nicht gesendet werden. Versuch es nochmal.",
+    thanks: "Danke",
+    reportSent: "Deine Meldung wurde gesendet",
+    bringTitle: "Danzo ist besser mit deinen Leuten",
+    bringBody: "Bring jemanden mit, der auch rausgehen will.",
+    bringCta: "Freund einladen",
+    loadFailed: "Laden fehlgeschlagen",
+    tapRetry: "Tippen zum Wiederholen",
+    comment: "Kommentieren",
+  },
+  fr: {
+    messages: "Messages",
+    activity: "Activité",
+    viewComments: (p) => (p.n === 1 ? "Voir 1 commentaire" : `Voir les ${p.n} commentaires`),
+    ending: "se termine",
+    endsInHours: "fin dans {n} h",
+    endsInMins: "fin dans {n} min",
+    oops: "Oups",
+    joinFailed: "Impossible de te faire entrer. Réessaie.",
+    emptyTitle: "C'est calme… pour l'instant",
+    emptySub: "En attendant, vois ce qui se passe",
+    nearbyLabel: "ÉVÉNEMENTS PRÈS DE TOI",
+    distance: "à {d}",
+    people: (p) => `${p.n} ${p.n <= 1 ? "membre y va" : "membres y vont"}`,
+    join: "Rejoindre",
+    whoToFollow: "QUI SUIVRE",
+    newToDanzo: "Nouveau sur Danzo",
+    requested: "Demandé",
+    follow: "Suivre",
+    postSomething: "Poste quelque chose",
+    reportTitle: "Signaler le post",
+    reportWhy: "Pourquoi signales-tu ce post ?",
+    inappropriate: "Inapproprié",
+    spam: "Spam",
+    harassment: "Harcèlement",
+    cancel: "Annuler",
+    deleteTitle: "Supprimer le post",
+    deleteConfirm: "Tu es sûr ? C'est irréversible.",
+    delete: "Supprimer",
+    error: "Oups",
+    deleteFailed: "Impossible de supprimer le post. Réessaie.",
+    reportFailed: "Impossible d'envoyer le signalement. Réessaie.",
+    thanks: "Merci",
+    reportSent: "Ton signalement a été envoyé",
+    bringTitle: "Danzo, c'est mieux avec tes potes",
+    bringBody: "Invite quelqu'un qui a aussi envie de sortir.",
+    bringCta: "Inviter un ami",
+    loadFailed: "Chargement impossible",
+    tapRetry: "Touche pour réessayer",
+    comment: "Commenter",
+  },
+  it: {
+    messages: "Messaggi",
+    activity: "Attività",
+    viewComments: (p) => (p.n === 1 ? "Vedi 1 commento" : `Vedi tutti i ${p.n} commenti`),
+    ending: "sta finendo",
+    endsInHours: "finisce tra {n}h",
+    endsInMins: "finisce tra {n} min",
+    oops: "Ops",
+    joinFailed: "Non siamo riusciti a farti entrare. Riprova.",
+    emptyTitle: "È tutto tranquillo… per ora",
+    emptySub: "Nel frattempo, guarda cosa succede",
+    nearbyLabel: "EVENTI VICINO A TE",
+    distance: "a {d}",
+    people: (p) => `${p.n} ${p.n === 1 ? "membro ci va" : "membri ci vanno"}`,
+    join: "Unisciti",
+    whoToFollow: "CHI SEGUIRE",
+    newToDanzo: "Nuovo su Danzo",
+    requested: "Richiesta inviata",
+    follow: "Segui",
+    postSomething: "Pubblica qualcosa",
+    reportTitle: "Segnala post",
+    reportWhy: "Perché vuoi segnalare questo post?",
+    inappropriate: "Inappropriato",
+    spam: "Spam",
+    harassment: "Molestie",
+    cancel: "Annulla",
+    deleteTitle: "Elimina post",
+    deleteConfirm: "Sei sicuro? Non si può annullare.",
+    delete: "Elimina",
+    error: "Ops",
+    deleteFailed: "Impossibile eliminare il post. Riprova.",
+    reportFailed: "Impossibile inviare la segnalazione. Riprova.",
+    thanks: "Grazie",
+    reportSent: "La tua segnalazione è stata inviata",
+    bringTitle: "Danzo è meglio con la tua gente",
+    bringBody: "Porta qualcuno che ha voglia di uscire anche lui.",
+    bringCta: "Invita un amico",
+    loadFailed: "Impossibile caricare",
+    tapRetry: "Tocca per riprovare",
+    comment: "Commenta",
+  },
+  pt: {
+    messages: "Mensagens",
+    activity: "Atividade",
+    viewComments: (p) => (p.n === 1 ? "Ver 1 comentário" : `Ver os ${p.n} comentários`),
+    ending: "a terminar",
+    endsInHours: "acaba em {n}h",
+    endsInMins: "acaba em {n} min",
+    oops: "Ups",
+    joinFailed: "Não conseguimos pôr-te no evento. Tenta outra vez.",
+    emptyTitle: "Está calmo… por agora",
+    emptySub: "Entretanto, vê o que está a acontecer",
+    nearbyLabel: "EVENTOS PERTO DE TI",
+    distance: "a {d}",
+    people: (p) => `${p.n} ${p.n === 1 ? "membro vai" : "membros vão"}`,
+    join: "Entrar",
+    whoToFollow: "QUEM SEGUIR",
+    newToDanzo: "Novo no Danzo",
+    requested: "Pedido enviado",
+    follow: "Seguir",
+    postSomething: "Publica algo",
+    reportTitle: "Denunciar publicação",
+    reportWhy: "Porque queres denunciar esta publicação?",
+    inappropriate: "Impróprio",
+    spam: "Spam",
+    harassment: "Assédio",
+    cancel: "Cancelar",
+    deleteTitle: "Apagar publicação",
+    deleteConfirm: "Tens a certeza? Isto não pode ser desfeito.",
+    delete: "Apagar",
+    error: "Ups",
+    deleteFailed: "Não foi possível apagar a publicação. Tenta outra vez.",
+    reportFailed: "Não foi possível enviar a denúncia. Tenta outra vez.",
+    thanks: "Obrigado",
+    reportSent: "A tua denúncia foi enviada",
+    bringTitle: "O Danzo é melhor com a tua malta",
+    bringBody: "Traz alguém que também queira sair.",
+    bringCta: "Convidar um amigo",
+    loadFailed: "Não foi possível carregar",
+    tapRetry: "Toca para tentar de novo",
     comment: "Comentar",
   },
 });
@@ -189,6 +365,7 @@ const PostRow = memo(function PostRow({
   onReport,
   onPressUser,
 }: PostRowProps) {
+  const photo = usePhotoRatio();
   const isOwn = item.user_id === userId;
   const heartScale = useSharedValue(0);
   const heartOpacity = useSharedValue(0);
@@ -254,8 +431,9 @@ const PostRow = memo(function PostRow({
             <View>
               <Image
                 source={{ uri: item.thumbnail_url || item.media_url }}
-                style={styles.postImage}
+                style={[styles.postImage, { aspectRatio: photo.ratio }]}
                 contentFit="cover"
+                onLoad={photo.onLoad}
                 placeholder={item.blur_data ? { uri: item.blur_data } : { blurhash: "L00000fQfQfQ~qfQfQfQfQfQfQfQ" }}
                 placeholderContentFit="cover"
                 transition={200}
@@ -267,8 +445,9 @@ const PostRow = memo(function PostRow({
           ) : (
             <Image
               source={{ uri: item.media_url }}
-              style={styles.postImage}
+              style={[styles.postImage, { aspectRatio: photo.ratio }]}
               contentFit="cover"
+              onLoad={photo.onLoad}
               placeholder={item.blur_data ? { uri: item.blur_data } : { blurhash: "L00000fQfQfQ~qfQfQfQfQfQfQfQ" }}
               placeholderContentFit="cover"
               transition={200}
@@ -354,6 +533,11 @@ function timeLeftLabel(expiresAt: string): string {
 function DiscoverEmpty({ myId }: { myId: string | null }) {
   const router = useRouter();
   const [nearbyPedas, setNearbyPedas] = useState<NearbyPeda[]>([]);
+  // Same count rule as the map: paying members only, from 5 up
+  const [nearbyMembers, setNearbyMembers] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (nearbyPedas.length) memberCounts(nearbyPedas.map((p) => p.id)).then(setNearbyMembers);
+  }, [nearbyPedas]);
   const [suggested, setSuggested] = useState<Profile[]>([]);
   const [requested, setRequested] = useState<Set<string>>(new Set());
 
@@ -448,15 +632,14 @@ function DiscoverEmpty({ myId }: { myId: string | null }) {
       return;
     }
     notify(targetId, "follow_request");
-    askForReviewSoon();
+    askForReviewSoon("follow");
   }
 
   return (
     <View style={styles.discover}>
-      <View style={styles.empty}>
-        <Ionicons name="image-outline" size={48} color={colors.textDimmer} />
-        <Text style={styles.emptyTitle}>{t("emptyTitle")}</Text>
-        <Text style={styles.emptySubtext}>
+      <View style={[styles.empty, styles.emptyLeft]}>
+        <Text style={styles.discoverTitle} accessibilityRole="header">{t("emptyTitle")}</Text>
+        <Text style={[styles.emptySubtext, { textAlign: "left" }]}>
           {t("emptySub")}
         </Text>
       </View>
@@ -466,9 +649,6 @@ function DiscoverEmpty({ myId }: { myId: string | null }) {
           <Text style={styles.discoverLabel}>{t("nearbyLabel")}</Text>
           {nearbyPedas.map((peda) => (
             <View key={peda.id} style={styles.pedaCard}>
-              <View style={styles.pedaCardIcon}>
-                <Ionicons name="flash" size={20} color={colors.text} />
-              </View>
               <View style={styles.pedaCardBody}>
                 <Text style={styles.pedaCardName} numberOfLines={1}>
                   {peda.emoji ? `${peda.emoji} ` : ""}
@@ -477,8 +657,7 @@ function DiscoverEmpty({ myId }: { myId: string | null }) {
                 <Text style={styles.pedaCardMeta} numberOfLines={1}>
                   {t("distance", { d: formatDistance(peda.distance_km) })}
                   {" · "}
-                  {t("people", { n: peda.attendee_count })}
-                  {" · "}
+                  {nearbyMembers[peda.id] != null ? `${t("people", { n: nearbyMembers[peda.id] })} · ` : ""}
                   {timeLeftLabel(peda.expires_at)}
                 </Text>
               </View>
@@ -688,9 +867,12 @@ export default function FeedScreen() {
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) {
+        setLoadError(true);
+        return;
+      }
 
-      const blocked = new Set<string>(await myBlockedUsers(user.id));
+      const blocked = new Set<string>(await myHiddenPeople(user.id, false));
 
       const { data, error } = await supabase
         .from("posts")
@@ -890,6 +1072,16 @@ export default function FeedScreen() {
     ]
   );
 
+  // Bring someone: at most once a week, never again once closed
+  const [bringCard, setBringCard] = useState(false);
+  useEffect(() => {
+    feedCardDue().then((due) => {
+      if (!due) return;
+      setBringCard(true);
+      logFunnel("feed_bring_view");
+    });
+  }, []);
+
   const keyExtractor = useCallback((item: Post) => item.id, []);
 
   return (
@@ -897,12 +1089,7 @@ export default function FeedScreen() {
       <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
         <View style={styles.topBar}>
           <View style={styles.logoRow}>
-            <Image
-              source={require("../../assets/wordmark.png")}
-              style={styles.wordmark}
-              contentFit="contain"
-              accessibilityLabel="Danzo"
-            />
+            <Text style={styles.wordmarkText} accessibilityRole="header">Danzo</Text>
           </View>
           <View style={styles.topBarRight}>
             <TouchableOpacity
@@ -953,6 +1140,25 @@ export default function FeedScreen() {
         <FlatList
           ref={listRef}
           data={loading ? [] : posts}
+          ListHeaderComponent={
+            bringCard && !loading && posts.length > 0 ? (
+              <View style={styles.bringCard}>
+                <BringCard
+                  title={t("bringTitle")}
+                  body={t("bringBody")}
+                  cta={t("bringCta")}
+                  onInvite={async () => {
+                    logFunnel("feed_bring_tap");
+                    if (await shareInvite("feed")) setBringCard(false);
+                  }}
+                  onClose={() => {
+                    setBringCard(false);
+                    closeFeedCard();
+                  }}
+                />
+              </View>
+            ) : null
+          }
           keyExtractor={keyExtractor}
           renderItem={renderPost}
           windowSize={5}
@@ -1146,7 +1352,9 @@ export default function FeedScreen() {
 }
 
 const styles = StyleSheet.create({
+  wordmarkText: { color: colors.text, fontFamily: type.serif, fontSize: 32, lineHeight: 35 },
   container: { flex: 1, backgroundColor: colors.background },
+  bringCard: { padding: spacing.lg },
   topBar: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -1166,13 +1374,11 @@ const styles = StyleSheet.create({
     fontSize: fonts.body,
     fontWeight: "900",
     color: colors.text,
-    letterSpacing: 2,
   },
   logoOut: {
     fontSize: fonts.body,
     fontWeight: "900",
     color: colors.textFade,
-    letterSpacing: 2,
   },
   topBarRight: {
     flexDirection: "row",
@@ -1281,7 +1487,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   emptySubtext: {
-    color: colors.textDimmer,
+    color: colors.textSecondary,
     fontSize: fonts.small,
     textAlign: "center",
   },
@@ -1290,7 +1496,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
     paddingHorizontal: spacing.xxl,
     paddingVertical: spacing.md,
-    borderRadius: radii.full,
+    borderRadius: 4,
     minHeight: 44,
     justifyContent: "center",
   },
@@ -1298,7 +1504,6 @@ const styles = StyleSheet.create({
     color: colors.background,
     fontSize: fonts.small,
     fontWeight: "800",
-    letterSpacing: 1,
   },
   discover: {
     paddingBottom: spacing.xxl,
@@ -1311,23 +1516,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   discoverLabel: {
-    color: colors.textDim,
-    fontSize: fonts.caption,
-    fontWeight: "800",
-    letterSpacing: 1.2,
-    marginBottom: spacing.md,
-    marginLeft: 4,
+    color: colors.text,
+    fontFamily: type.serif,
+    fontSize: 24,
+    marginBottom: spacing.sm,
   },
+  discoverTitle: { color: colors.text, fontFamily: type.serif, fontSize: 34, lineHeight: 38 },
+  emptyLeft: { alignItems: "flex-start", paddingHorizontal: spacing.lg },
   pedaCard: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.surfaceLight,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingVertical: spacing.md,
   },
   pedaCardIcon: {
     width: 44,
@@ -1377,7 +1579,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
     paddingHorizontal: spacing.lg,
     paddingVertical: 8,
-    borderRadius: radii.full,
+    borderRadius: 4,
     minHeight: 36,
     justifyContent: "center",
   },
@@ -1391,7 +1593,7 @@ const styles = StyleSheet.create({
     borderColor: colors.surfaceLight,
     paddingHorizontal: spacing.md,
     paddingVertical: 7,
-    borderRadius: radii.full,
+    borderRadius: 4,
     minHeight: 36,
     justifyContent: "center",
   },

@@ -114,6 +114,8 @@ export async function uploadAboutPhoto(uri: string): Promise<string> {
       thumbnail_url: publicUrl,
       blur_data: blurData,
       caption: null,
+      // An "about you" profile photo, not a regular post (retention)
+      source: "about",
     })
     .select("id")
     .single();
@@ -122,6 +124,57 @@ export async function uploadAboutPhoto(uri: string): Promise<string> {
     throw new Error("post_failed");
   }
   return data.id as string;
+}
+
+// Profile photo, re-encoded so the public file carries no GPS metadata
+export async function uploadProfilePhoto(uri: string): Promise<string> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error("no_session");
+  const clean = await manipulateAsync(uri, [{ resize: { width: 720 } }], {
+    compress: 0.8,
+    format: SaveFormat.JPEG,
+  });
+  const fileName = `${session.user.id}/avatar.jpg`;
+  const response = await FileSystem.uploadAsync(
+    `${process.env.EXPO_PUBLIC_SUPABASE_URL ?? ""}/storage/v1/object/avatars/${fileName}`,
+    clean.uri,
+    {
+      httpMethod: "POST",
+      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        "Content-Type": "image/jpeg",
+        "x-upsert": "true",
+      },
+    }
+  );
+  if (response.status < 200 || response.status >= 300) throw new Error("upload_failed");
+  const { data: { publicUrl } } = supabase.storage.from("avatars").getPublicUrl(fileName);
+  const url = `${publicUrl}?t=${Date.now()}`;
+  const { error } = await supabase.from("profiles").update({ avatar_url: url }).eq("id", session.user.id);
+  if (error) throw error;
+  return url;
+}
+
+// After approval: the 2 application photos move from the private bucket to the
+// person's profile. If one fails, it's retried on the next open.
+export async function publishApplicationPhotos() {
+  const { data, error } = await supabase.rpc("my_application_photos");
+  if (error || !Array.isArray(data)) return;
+  for (const path of data as string[]) {
+    try {
+      const { data: signed } = await supabase.storage
+        .from("member-applications")
+        .createSignedUrl(path, 300);
+      if (!signed?.signedUrl) continue;
+      const local = `${FileSystem.cacheDirectory}application-${Date.now()}.jpg`;
+      const file = await FileSystem.downloadAsync(signed.signedUrl, local);
+      if (file.status !== 200) continue;
+      await uploadAboutPhoto(file.uri);
+      await supabase.rpc("finish_application_photo", { p_path: path });
+      await FileSystem.deleteAsync(file.uri, { idempotent: true });
+    } catch {}
+  }
 }
 
 // Removes the post and its file (the bucket is public)

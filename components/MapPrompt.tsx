@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
+import { Text } from "./ui/Text";
 import { Ionicons } from "@expo/vector-icons";
 import Button from "./Button";
 import GuideSheet from "./GuideSheet";
-import { colors, fonts, radii, spacing } from "./theme";
+import { colors, fonts, radii, spacing, type } from "./theme";
 import { defineStrings } from "../lib/i18n";
 
 const t = defineStrings({
@@ -34,6 +35,62 @@ const t = defineStrings({
     step2Body: "Así te ve la gente del evento.",
     step3: "Recibe un spark",
     step3Body: "Regrésalo y tienen {hours} horas para verse.",
+  },
+  de: {
+    title: "Heute unterwegs?",
+    body: "Setz deinen Plan auf die Karte, damit Leute in der Nähe dazukommen.",
+    create: "Event erstellen",
+    howTo: "So wirst du gesehen",
+    close: "Schließen",
+    guideTitle: "So wirst du auf Danzo gesehen",
+    step1: "Setz deinen Plan auf die Karte",
+    step1Body: "Erstell ein Event oder tritt einem in der Nähe bei.",
+    step2: "Teile ein Foto, wenn du dort bist",
+    step2Body: "So sehen dich die Leute beim Event.",
+    step3: "Bekomm einen Spark",
+    step3Body: "Schick einen zurück und ihr habt {hours} Stunden, um euch zu treffen.",
+  },
+  fr: {
+    title: "Tu sors aujourd'hui ?",
+    body: "Mets ton plan sur la carte pour que les gens autour te rejoignent.",
+    create: "Créer un événement",
+    howTo: "Comment être vu",
+    close: "Fermer",
+    guideTitle: "Comment être vu sur Danzo",
+    step1: "Mets ton plan sur la carte",
+    step1Body: "Crée un événement ou rejoins-en un près de toi.",
+    step2: "Ajoute une photo quand tu y es",
+    step2Body: "C'est comme ça que les gens de l'événement te voient.",
+    step3: "Reçois un spark",
+    step3Body: "Renvoie-le et vous avez {hours} heures pour vous voir.",
+  },
+  it: {
+    title: "Esci oggi?",
+    body: "Metti il tuo piano sulla mappa così chi è vicino può unirsi.",
+    create: "Crea evento",
+    howTo: "Come farti vedere",
+    close: "Chiudi",
+    guideTitle: "Come farti vedere su Danzo",
+    step1: "Metti il tuo piano sulla mappa",
+    step1Body: "Crea un evento o unisciti a uno vicino.",
+    step2: "Aggiungi una foto quando sei lì",
+    step2Body: "È così che ti vede chi è all'evento.",
+    step3: "Ricevi uno spark",
+    step3Body: "Ricambialo e avete {hours} ore per vedervi.",
+  },
+  pt: {
+    title: "Vais sair hoje?",
+    body: "Põe o teu plano no mapa para que quem está perto se junte.",
+    create: "Criar evento",
+    howTo: "Como seres visto",
+    close: "Fechar",
+    guideTitle: "Como seres visto no Danzo",
+    step1: "Põe o teu plano no mapa",
+    step1Body: "Cria um evento ou junta-te a um perto de ti.",
+    step2: "Publica uma foto quando lá estiveres",
+    step2Body: "É assim que as pessoas do evento te veem.",
+    step3: "Recebe um spark",
+    step3Body: "Devolve-o e têm {hours} horas para se encontrarem.",
   },
 });
 
@@ -115,8 +172,7 @@ const styles = StyleSheet.create({
   close: { position: "absolute", top: spacing.md, right: spacing.md, zIndex: 1 },
   title: {
     color: colors.text,
-    fontSize: 20,
-    fontWeight: "800",
+    fontSize: 23, fontFamily: type.serif,
     marginRight: spacing.xxl,
   },
   body: {

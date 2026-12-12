@@ -1,4 +1,10 @@
-import { Image, TouchableOpacity, StyleSheet, View, Text } from "react-native";
+import {
+  Image,
+  TouchableOpacity,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "./ui/Text";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "./theme";
 

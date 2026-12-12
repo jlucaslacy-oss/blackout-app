@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   Pressable,
@@ -10,6 +9,7 @@ import {
   Alert,
   useWindowDimensions,
 } from "react-native";
+import { Text } from "../../components/ui/Text";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -24,7 +24,7 @@ import { IncomingSpark, incomingSparks, respondSpark } from "../../lib/sparks";
 import { startConversation } from "../../lib/messages";
 import Avatar from "../../components/Avatar";
 import MatchModal from "../../components/MatchModal";
-import { colors, spacing, fonts, radii, layout } from "../../components/theme";
+import { colors, spacing, fonts, radii, layout, type } from "../../components/theme";
 import { defineStrings, timeAgo } from "../../lib/i18n";
 import SparkIcon from "../../components/SparkIcon";
 
@@ -82,6 +82,110 @@ const t = defineStrings({
     blockConfirm: "¿Bloquear a {name}? No podrá ver tu perfil ni escribirte.",
     error: "Error",
     failed: "Algo salió mal. Intenta de nuevo.",
+  },
+  de: {
+    sentYou: "hat dir einen Spark geschickt",
+    onYourPhoto: "Auf deinem Foto von {party}",
+    onYourPhotoNoParty: "Auf deinem Foto",
+    leftHours: "Verschwindet in {h} Std.",
+    theirPhotos: "Profilfotos",
+    holdHint: "Halte ein Foto gedrückt, um es groß zu sehen",
+    noPhotos: "Noch keine Fotos im Profil",
+    sparkBack: "Spark zurück",
+    message: "Nachricht",
+    notNow: "Nicht jetzt",
+    decline: "Ablehnen",
+    gone: "Dieser Spark ist abgelaufen.",
+    report: "Melden",
+    block: "Blockieren",
+    cancel: "Abbrechen",
+    reportWhy: "Warum meldest du diese Person?",
+    harassment: "Belästigung",
+    inappropriate: "Unangemessen",
+    spam: "Spam",
+    thanks: "Danke",
+    reportSent: "Wir prüfen es innerhalb von 24 Stunden.",
+    blockConfirm: "{name} blockieren? Die Person kann dann dein Profil nicht mehr sehen und dir nicht schreiben.",
+    error: "Fehler",
+    failed: "Etwas ist schiefgelaufen. Versuch es noch mal.",
+  },
+  fr: {
+    sentYou: "t'a envoyé un spark",
+    onYourPhoto: "Sur ta photo de {party}",
+    onYourPhotoNoParty: "Sur ta photo",
+    leftHours: "Disparaît dans {h} h",
+    theirPhotos: "Ses photos",
+    holdHint: "Maintiens une photo pour l'agrandir",
+    noPhotos: "Pas encore de photos sur son profil",
+    sparkBack: "Renvoyer un spark",
+    message: "Message",
+    notNow: "Pas maintenant",
+    decline: "Refuser",
+    gone: "Ce spark a expiré.",
+    report: "Signaler",
+    block: "Bloquer",
+    cancel: "Annuler",
+    reportWhy: "Pourquoi signales-tu cette personne ?",
+    harassment: "Harcèlement",
+    inappropriate: "Inapproprié",
+    spam: "Spam",
+    thanks: "Merci",
+    reportSent: "Nous l'examinerons sous 24 heures.",
+    blockConfirm: "Bloquer {name} ? Cette personne ne pourra plus voir ton profil ni t'écrire.",
+    error: "Erreur",
+    failed: "Un problème est survenu. Réessaie.",
+  },
+  it: {
+    sentYou: "ti ha mandato uno spark",
+    onYourPhoto: "Sulla tua foto di {party}",
+    onYourPhotoNoParty: "Sulla tua foto",
+    leftHours: "Sparisce tra {h} h",
+    theirPhotos: "Le sue foto",
+    holdHint: "Tieni premuta una foto per vederla in grande",
+    noPhotos: "Ancora nessuna foto nel profilo",
+    sparkBack: "Ricambia lo spark",
+    message: "Messaggio",
+    notNow: "Non ora",
+    decline: "Rifiuta",
+    gone: "Questo spark è scaduto.",
+    report: "Segnala",
+    block: "Blocca",
+    cancel: "Annulla",
+    reportWhy: "Perché segnali questa persona?",
+    harassment: "Molestie",
+    inappropriate: "Inappropriato",
+    spam: "Spam",
+    thanks: "Grazie",
+    reportSent: "Lo esamineremo entro 24 ore.",
+    blockConfirm: "Bloccare {name}? Non potrà più vedere il tuo profilo né scriverti.",
+    error: "Errore",
+    failed: "Qualcosa è andato storto. Riprova.",
+  },
+  pt: {
+    sentYou: "enviou-te um spark",
+    onYourPhoto: "Na tua foto de {party}",
+    onYourPhotoNoParty: "Na tua foto",
+    leftHours: "Desaparece em {h} h",
+    theirPhotos: "Fotos do perfil",
+    holdHint: "Mantém uma foto premida para a veres em grande",
+    noPhotos: "Ainda não tem fotos no perfil",
+    sparkBack: "Devolver o spark",
+    message: "Mensagem",
+    notNow: "Agora não",
+    decline: "Recusar",
+    gone: "Este spark já expirou.",
+    report: "Denunciar",
+    block: "Bloquear",
+    cancel: "Cancelar",
+    reportWhy: "Porque estás a denunciar esta pessoa?",
+    harassment: "Assédio",
+    inappropriate: "Inapropriado",
+    spam: "Spam",
+    thanks: "Obrigado",
+    reportSent: "Vamos analisar em menos de 24 horas.",
+    blockConfirm: "Bloquear {name}? Não vai poder ver o teu perfil nem enviar-te mensagens.",
+    error: "Erro",
+    failed: "Algo correu mal. Tenta de novo.",
   },
 });
 
@@ -184,13 +288,17 @@ export default function SparkCardScreen() {
 
   async function submitReport(reason: string) {
     if (!spark || !me) return;
-    await supabase.from("reports").insert({
+    const { error } = await supabase.from("reports").insert({
       reporter_id: me.id,
       target_type: "user",
       target_id: spark.from_id,
       reason,
       description: "Reported from a spark",
     });
+    if (error) {
+      Alert.alert(t("error"), t("failed"));
+      return;
+    }
     Alert.alert(t("thanks"), t("reportSent"));
   }
 
@@ -204,7 +312,10 @@ export default function SparkCardScreen() {
 
   async function block() {
     if (!spark || !me) return;
-    await setBlocked(me.id, spark.from_id, true);
+    if (!(await setBlocked(me.id, spark.from_id, true))) {
+      Alert.alert(t("error"), t("failed"));
+      return;
+    }
     await supabase.from("follows").delete().eq("follower_id", me.id).eq("following_id", spark.from_id);
     await supabase.from("follows").delete().eq("follower_id", spark.from_id).eq("following_id", me.id);
     await respondSpark(spark.spark_id, "dismiss");
@@ -420,8 +531,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  name: { color: colors.text, fontSize: 26, fontWeight: "800", letterSpacing: -0.3 },
-  sub: { color: colors.textSecondary, fontSize: fonts.small, marginTop: 6 },
+  name: { color: colors.text, fontFamily: type.serif, fontSize: 30, lineHeight: 34 },
+  sub: { color: colors.textSecondary, fontFamily: type.sans, fontSize: fonts.small, marginTop: 6 },
   left: { color: colors.textDim, fontSize: fonts.caption, marginTop: 4 },
   context: {
     flexDirection: "row",
@@ -446,13 +557,11 @@ const styles = StyleSheet.create({
   contextText: { color: colors.textSecondary, fontSize: fonts.small, flex: 1 },
   sectionRow: { marginBottom: spacing.md },
   section: {
-    color: colors.textMuted,
-    fontSize: fonts.caption,
-    fontWeight: "700",
-    letterSpacing: 1,
-    textTransform: "uppercase",
+    color: colors.text,
+    fontFamily: type.serif,
+    fontSize: 22,
   },
-  holdHint: { color: colors.textDim, fontSize: fonts.caption, marginTop: 4 },
+  holdHint: { color: colors.textMuted, fontFamily: type.sans, fontSize: fonts.caption, marginTop: 4 },
   peekDim: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.55)" },
   peekCenter: { flex: 1, alignItems: "center", justifyContent: "center" },
   peekCard: {
@@ -480,7 +589,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.lg,
-    backgroundColor: "rgba(10,10,10,0.96)",
+    backgroundColor: "rgba(15,15,13,0.96)",
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
     gap: spacing.sm,
@@ -489,27 +598,27 @@ const styles = StyleSheet.create({
   primary: {
     width: "100%",
     maxWidth: 480,
-    height: 54,
-    borderRadius: 27,
+    height: 52,
+    borderRadius: radii.sm,
     backgroundColor: colors.text,
     alignItems: "center",
     justifyContent: "center",
   },
-  primaryText: { color: colors.background, fontSize: fonts.body, fontWeight: "800" },
+  primaryText: { color: colors.background, fontFamily: type.sansSemi, fontSize: fonts.body },
   primaryRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   secondary: {
     width: "100%",
     maxWidth: 480,
-    height: 50,
-    borderRadius: 25,
+    height: 48,
+    borderRadius: radii.sm,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: "center",
     justifyContent: "center",
   },
-  secondaryText: { color: colors.text, fontSize: fonts.body, fontWeight: "700" },
+  secondaryText: { color: colors.text, fontFamily: type.sansSemi, fontSize: fonts.body },
   tertiary: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md },
   tertiaryRow: { flexDirection: "row", alignItems: "center", justifyContent: "center" },
   tertiaryDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: colors.textDim },
-  tertiaryText: { color: colors.textMuted, fontSize: fonts.small, fontWeight: "600" },
+  tertiaryText: { color: colors.textMuted, fontFamily: type.sansMedium, fontSize: fonts.small },
 });

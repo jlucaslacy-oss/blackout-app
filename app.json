@@ -2,7 +2,7 @@
   "expo": {
     "name": "Danzo",
     "slug": "Blackout",
-    "version": "1.0.14",
+    "version": "1.0.30",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -15,7 +15,7 @@
         "aps-environment": "production"
       },
       "infoPlist": {
-        "NSCameraUsageDescription": "Danzo uses your camera to take photos and videos at events",
+        "NSCameraUsageDescription": "Danzo uses your camera to take photos and videos at events and a selfie for your membership application",
         "NSMicrophoneUsageDescription": "Danzo uses your microphone to record videos with sound",
         "NSLocationWhenInUseUsageDescription": "Danzo uses your location to show you events nearby",
         "NSPhotoLibraryUsageDescription": "Danzo needs access to your photos so you can post them and set your profile picture",
@@ -32,22 +32,39 @@
           {
             "SKAdNetworkIdentifier": "n38lu8286q.skadnetwork"
           }
+        ],
+        "LSApplicationQueriesSchemes": [
+          "instagram-stories"
         ]
       }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0a0a0a",
+        "backgroundColor": "#F1EBDD",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "package": "com.blackout.app",
+      "package": "com.danzo.app",
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION"
+      ],
+      "googleServicesFile": "./google-services.json",
+      "blockedPermissions": [
+        "com.google.android.gms.permission.AD_ID",
+        "android.permission.ACCESS_ADSERVICES_AD_ID",
+        "android.permission.ACCESS_ADSERVICES_ATTRIBUTION",
+        "android.permission.ACCESS_ADSERVICES_CUSTOM_AUDIENCE",
+        "android.permission.ACCESS_ADSERVICES_TOPICS",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.WRITE_CONTACTS",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "web": {
@@ -74,13 +91,20 @@
       [
         "expo-notifications",
         {
-          "color": "#f97316"
+          "color": "#0F0F0D",
+          "icon": "./assets/android-icon-monochrome.png"
         }
       ],
       [
         "expo-image-picker",
         {
           "photosPermission": "Danzo needs access to your photo library to set your profile picture"
+        }
+      ],
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.461195837027-qevpqci16aj54i0fp53hh3a2f3rtf6bq"
         }
       ],
       "@react-native-community/datetimepicker",
@@ -114,7 +138,11 @@
       }
     },
     "locales": {
-      "es": "./locales/es.json"
+      "es": "./locales/es.json",
+      "de": "./locales/de.json",
+      "fr": "./locales/fr.json",
+      "it": "./locales/it.json",
+      "pt": "./locales/pt.json"
     }
   }
 }

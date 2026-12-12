@@ -1,5 +1,11 @@
 import { useEffect } from "react";
-import { Modal, View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import {
+  Modal,
+  View,
+  StyleSheet,
+  TouchableOpacity,
+} from "react-native";
+import { Text } from "./ui/Text";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import Animated, {
@@ -10,23 +16,51 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import Avatar from "./Avatar";
-import { colors, spacing, fonts } from "./theme";
+import { colors, spacing, fonts, type } from "./theme";
 import { defineStrings } from "../lib/i18n";
 
 const t = defineStrings({
   en: {
-    title: "It's a spark",
+    title: "It's a match.",
     subtitleAt: "You and {name} sparked each other at {party}.",
     subtitle: "You and {name} sparked each other.",
     message: "Send a message",
     later: "Maybe later",
   },
   es: {
-    title: "Hubo chispa",
+    title: "Hicieron match.",
     subtitleAt: "Tú y {name} hicieron match en {party}.",
     subtitle: "Tú y {name} hicieron match.",
     message: "Mandar mensaje",
     later: "Ahorita no",
+  },
+  de: {
+    title: "Es ist ein Match.",
+    subtitleAt: "Du und {name} habt euch bei {party} gegenseitig einen Spark geschickt.",
+    subtitle: "Du und {name} habt euch gegenseitig einen Spark geschickt.",
+    message: "Nachricht senden",
+    later: "Vielleicht später",
+  },
+  fr: {
+    title: "C'est un match.",
+    subtitleAt: "Toi et {name}, vous vous êtes envoyé un spark à {party}.",
+    subtitle: "Toi et {name}, vous vous êtes envoyé un spark.",
+    message: "Envoyer un message",
+    later: "Plus tard",
+  },
+  it: {
+    title: "È un match.",
+    subtitleAt: "Tu e {name} vi siete mandati uno spark a {party}.",
+    subtitle: "Tu e {name} vi siete mandati uno spark.",
+    message: "Manda un messaggio",
+    later: "Magari dopo",
+  },
+  pt: {
+    title: "Deu match.",
+    subtitleAt: "Tu e {name} trocaram sparks em {party}.",
+    subtitle: "Tu e {name} trocaram sparks.",
+    message: "Mandar mensagem",
+    later: "Agora não",
   },
 });
 
@@ -79,7 +113,7 @@ export default function MatchModal({
             <Avatar username={other?.username ?? "?"} avatarUrl={other?.avatar_url} size="lg" />
           </View>
           <Animated.View style={[styles.bolt, boltStyle]}>
-            <Ionicons name="flash" size={26} color={colors.background} />
+            <Ionicons name="flash" size={26} color={colors.paper} />
           </Animated.View>
         </View>
 
@@ -106,7 +140,7 @@ export default function MatchModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.94)",
+    backgroundColor: colors.paper,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: spacing.xxxl,
@@ -117,9 +151,9 @@ const styles = StyleSheet.create({
     top: 0,
     padding: 4,
     borderRadius: 999,
-    backgroundColor: colors.background,
+    backgroundColor: colors.paper,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.18)",
+    borderColor: colors.rule,
   },
   left: { left: 12 },
   right: { right: 12 },
@@ -130,22 +164,19 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: colors.text,
+    backgroundColor: colors.ink,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#fff",
-    shadowOpacity: 0.35,
-    shadowRadius: 16,
   },
   textBlock: { alignItems: "center", width: "100%", maxWidth: 360 },
   title: {
-    color: colors.text,
-    fontSize: 34,
-    fontWeight: "900",
-    letterSpacing: -0.5,
+    color: colors.ink,
+    fontSize: 44, fontFamily: type.serif,
+    lineHeight: 48,
+    textAlign: "center",
   },
   subtitle: {
-    color: colors.textSecondary,
+    color: colors.inkSecondary,
     fontSize: fonts.body,
     textAlign: "center",
     lineHeight: 22,
@@ -155,12 +186,12 @@ const styles = StyleSheet.create({
   primary: {
     width: "100%",
     height: 54,
-    borderRadius: 27,
-    backgroundColor: colors.text,
+    borderRadius: 4,
+    backgroundColor: colors.ink,
     alignItems: "center",
     justifyContent: "center",
   },
-  primaryText: { color: colors.background, fontSize: fonts.body, fontWeight: "800" },
+  primaryText: { color: colors.paper, fontSize: fonts.body, fontWeight: "600" },
   secondary: { marginTop: spacing.lg, padding: spacing.sm },
-  secondaryText: { color: colors.textMuted, fontSize: fonts.small, fontWeight: "600" },
+  secondaryText: { color: colors.ink, fontSize: fonts.small, fontWeight: "500", textDecorationLine: "underline" },
 });

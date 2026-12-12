@@ -6,6 +6,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { supabase } from "./supabase";
+import { logInstall } from "./funnel";
 
 const KEY = "danzo.install_id";
 
@@ -25,7 +26,9 @@ export async function registerInstall() {
       platform: Platform.OS,
       app_version: Constants.expoConfig?.version ?? null,
     });
-    if (!error) await AsyncStorage.setItem(KEY, id);
+    if (error) return;
+    await AsyncStorage.setItem(KEY, id);
+    logInstall("first_open");
   } catch {
     // retry on next launch
   }

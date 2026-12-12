@@ -29,6 +29,9 @@ export interface Peda {
   attendee_count: number;
   emoji: string;
   created_at: string;
+  // Hosted by Danzo itself (e.g. Old Monk, Dec 4): ivory pin with the Z
+  danzo_night?: boolean;
+  open_access?: boolean;
 }
 
 export interface NearbyPeda {
@@ -45,11 +48,6 @@ export interface NearbyPeda {
   lng: number;
   emoji: string;
   kind?: string;
-  // supabase-hosts.sql
-  featured?: boolean;
-  featured_until?: string | null;
-  host_name?: string | null;
-  host_category?: string | null;
 }
 
 export interface PedaAttendee {

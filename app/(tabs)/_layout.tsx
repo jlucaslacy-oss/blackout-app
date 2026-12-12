@@ -2,13 +2,15 @@ import { useEffect, useState, useCallback } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { Tabs, usePathname, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "../../lib/supabase";
-import { colors } from "../../components/theme";
+import { colors, type } from "../../components/theme";
 import { defineStrings } from "../../lib/i18n";
 import { incomingSparks, markSparksSeen, seenSparkIds } from "../../lib/sparks";
 import NewSparksPopup from "../../components/NewSparksPopup";
+import AddEmailSheet from "../../components/AddEmailSheet";
+import { shouldAskEmail } from "../../lib/email";
+import { useMembership } from "../../lib/membership";
 
 const t = defineStrings({
   en: {
@@ -23,16 +25,51 @@ const t = defineStrings({
     sparks: "Sparks",
     profile: "Perfil",
   },
+  de: {
+    feed: "Feed",
+    map: "Karte",
+    sparks: "Sparks",
+    profile: "Profil",
+  },
+  fr: {
+    feed: "Fil",
+    map: "Carte",
+    sparks: "Sparks",
+    profile: "Profil",
+  },
+  it: {
+    feed: "Feed",
+    map: "Mappa",
+    sparks: "Spark",
+    profile: "Profilo",
+  },
+  pt: {
+    feed: "Feed",
+    map: "Mapa",
+    sparks: "Sparks",
+    profile: "Perfil",
+  },
 });
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
+  const member = useMembership();
   const [userId, setUserId] = useState<string | null>(null);
   const router = useRouter();
   const pathname = usePathname();
   const [sparkCount, setSparkCount] = useState(0);
   const [newSparks, setNewSparks] = useState(0);
   const onSparksTab = pathname === "/sparks";
+  const [askEmail, setAskEmail] = useState(false);
+  useEffect(() => {
+    if (!member.loaded || member.needsPaywall || member.needsQuestions) return;
+    let alive = true;
+    const k = setTimeout(() => shouldAskEmail().then((y) => alive && y && setAskEmail(true)), 6000);
+    return () => {
+      alive = false;
+      clearTimeout(k);
+    };
+  }, [member.loaded, member.needsPaywall, member.needsQuestions]);
 
   // Pending sparks drive the tab badge; ones the user hasn't been told about
   // yet show the small pop-up (once each), unless they're already on the tab.
@@ -95,54 +132,28 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarShowLabel: false,
+        // Route B: flat bar along the bottom with a 1 px line and labels
+        tabBarShowLabel: true,
+        tabBarLabelStyle: { fontFamily: type.sansMedium, fontSize: 11 },
         tabBarStyle: {
           position: "absolute",
-          bottom: Math.max(insets.bottom, 16) + 8,
-          marginHorizontal: 24,
-          height: 64,
-          borderRadius: 32,
-          overflow: "hidden",
-          backgroundColor: "transparent",
-          borderTopWidth: 0,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: "rgba(255,255,255,0.15)",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 58 + insets.bottom,
+          paddingBottom: insets.bottom,
+          backgroundColor: colors.background,
+          borderTopWidth: 1,
+          borderTopColor: colors.border,
           elevation: 0,
         },
         tabBarItemStyle: {
-          paddingTop: 10,
+          paddingTop: 6,
         },
-        tabBarBackground: () => (
-          <BlurView
-            tint="dark"
-            intensity={60}
-            style={StyleSheet.absoluteFill}
-          >
-            <View
-              style={[
-                StyleSheet.absoluteFill,
-                { backgroundColor: "rgba(15,15,15,0.55)" },
-              ]}
-            />
-          </BlurView>
-        ),
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.textDim,
       }}
     >
-      <Tabs.Screen
-        name="feed"
-        options={{
-          title: t("feed"),
-          tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons
-              name={focused ? "image" : "image-outline"}
-              size={size}
-              color={color}
-            />
-          ),
-        }}
-      />
       <Tabs.Screen
         name="map"
         options={{
@@ -157,15 +168,30 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="feed"
+        options={{
+          href: member.canParticipate ? undefined : null,
+          title: t("feed"),
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? "image" : "image-outline"}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="sparks"
         options={{
+          href: member.canParticipate ? undefined : null,
           title: t("sparks"),
           tabBarBadge: sparkCount > 0 ? sparkCount : undefined,
           tabBarBadgeStyle: {
             backgroundColor: colors.accent,
             color: colors.background,
             fontSize: 10,
-            fontWeight: "700",
+            fontFamily: type.sansSemi,
           },
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
@@ -198,6 +224,7 @@ export default function TabsLayout() {
       }}
       onClose={() => setNewSparks(0)}
     />
+    <AddEmailSheet visible={askEmail && !newSparks} origin="prompt" onClose={() => setAskEmail(false)} />
     </>
   );
 }

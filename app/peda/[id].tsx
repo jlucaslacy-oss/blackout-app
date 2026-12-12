@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback, useRef, memo } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   FlatList,
   TouchableOpacity,
@@ -14,11 +13,14 @@ import {
   Share,
   Switch,
   useWindowDimensions,
+  Platform,
 } from "react-native";
+import { Text } from "../../components/ui/Text";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { Image } from "expo-image";
+import { usePhotoRatio } from "../../lib/photoRatio";
 import { VideoView, useVideoPlayer } from "expo-video";
 import * as FileSystem from "expo-file-system/legacy";
 import * as MediaLibrary from "expo-media-library/legacy";
@@ -36,30 +38,40 @@ import Animated, {
 } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { supabase } from "../../lib/supabase";
-import { PROFILE_COLUMNS } from "../../lib/profilePrivacy";
+import { PROFILE_COLUMNS, myHiddenPeople } from "../../lib/profilePrivacy";
 import { Peda, Post, Profile } from "../../lib/types";
 import { notify } from "../../lib/notifications";
 import TimeLeft from "../../components/TimeLeft";
 import PinchZoom from "../../components/PinchZoom";
 import Avatar from "../../components/Avatar";
 import Button from "../../components/Button";
-import { colors, spacing, fonts, radii, layout } from "../../components/theme";
+import { colors, spacing, fonts, radii, layout, type } from "../../components/theme";
 import { defineStrings, formatDistance } from "../../lib/i18n";
-import { useHere } from "../../lib/here";
+import { hereRadiusMiles, useHere } from "../../lib/here";
 import { parsePoint } from "../../lib/geo";
 import { announceParty } from "../../lib/partyAlerts";
 import { sendSpark, sparkedPostIds } from "../../lib/sparks";
 import { startConversation } from "../../lib/messages";
 import { useProfile } from "../../lib/ProfileContext";
 import MatchModal from "../../components/MatchModal";
+import PostChoiceSheet from "../../components/PostChoiceSheet";
 import { goToTab, goBack } from "../../lib/nav";
 import SparkIcon from "../../components/SparkIcon";
 import { usePlus } from "../../lib/plus";
+import { useMembership } from "../../lib/membership";
+import MemberBanner from "../../components/MemberBanner";
 import { JoinNudge, decideJoinNudge } from "../../lib/joinNudge";
-import { OFFICIAL_ACCOUNT_ID, PublicHost, categoryLabel, formatStart, hostFor, isUpcoming } from "../../lib/hosts";
+import { OFFICIAL_ACCOUNT_ID, formatStart, isUpcoming } from "../../lib/eventTime";
 
 import { a11y } from "../../lib/a11y";
 import { VerifiedBadge } from "../../components/VerifiedBadge";
+import ShareCard from "../../components/ShareCard";
+import { FB_APP_ID, ShareCardData, buildShareCard, memberCount, shareLink } from "../../lib/shareCard";
+import { copyText, shareToInstagramStories } from "../../modules/ig-stories";
+import { logFunnel } from "../../lib/funnel";
+import BringCard from "../../components/BringCard";
+import { firstTimeForEvent } from "../../lib/bringCards";
+import { shareInvite } from "../../lib/inviteShare";
 const t = defineStrings({
   en: {
     viewComments: (p) => (p.n === 1 ? "View 1 comment" : `View all ${p.n} comments`),
@@ -88,15 +100,33 @@ const t = defineStrings({
     done: "Done",
     saved: (p) => (p.video ? "Video saved to your photos" : "Photo saved to your photos"),
     saveFailed: (p) => (p.video ? "Couldn't save the video" : "Couldn't save the photo"),
-    mediaCount: (p) => `${p.n} ${p.n === 1 ? "photo/video" : "photos/videos"}`,
+    mediaCount: (p) => `${p.n} ${p.n === 1 ? "post" : "posts"}`,
+    bringTitle: "Going alone? Bring someone",
+    bringBody: "It's easier to walk in with a friend.",
+    bringCta: "Invite a friend",
     ended: "This event has ended",
+    gone: "This event isn't available",
     codeLabel: "Code:",
     emptyTitle: "Nothing here yet",
     emptySub: "Be the first to post something",
     joinToSee: "Join to see what's happening",
+    stepsTitle: "When you join",
+    seeWho: "Who's going",
+    membersGoing: "{n} members going",
+    s1: "See who's going.",
+    s1sub: "The list opens to people who joined.",
+    s2: "Post when you get there.",
+    s2sub: "Photos and texts open once you're within {n} miles.",
+    s2open: "Post now.",
+    s2subOpen: "Photos and texts are open from anywhere for this event.",
+    s3: "Send a spark.",
+    s3sub: "On someone's photo. Only they see it.",
     joinToSeeSub: "Photos from this event are for people who joined.",
     joinEvent: "Join event",
     imGoing: "I'm going",
+    shareStory: "Share to your story",
+    linkCopied: "Link copied. Add it with the link sticker.",
+    shareFailed: "Couldn't make the image. Try again.",
     joinFailed: "Couldn't join the event. Try again.",
     comment: "Comment",
     attendeesTitle: "Who's going ({n})",
@@ -116,18 +146,26 @@ const t = defineStrings({
     boosted: "You're first on the list for 30 minutes.",
     boostOn: "Boosted",
     boostWait: "Your next boost is ready on {date}.",
+    boostWaitSoon: "You get one boost a week.",
     boostFar: "Join the event to boost.",
-    hostedBy: "Hosted by {name}",
     listedBy: "Listed by Danzo · Not the organizer",
+    danzoNight: "A Danzo night · Hosted by Danzo",
     starts: "Starts {when}",
-    notStarted: "Posting and sparks open when it starts.",
+    notStarted: "Photos and sparks are open now.",
+    openAll: "Open to everyone",
+    openAllSub: "Members can post and spark from any distance, before it starts. Only you see this.",
+    openOn: "Open from any distance",
+    openFailed: "Couldn't change it. Try again.",
     nudgeHereTitle: "You're here.",
     nudgeHereBody: "Post a photo so people here can spark you.",
-    nudgeAdd: "Add a photo",
+    nudgeAdd: "Add something",
     nudgeNotNow: "Not now",
     nudgeAway: "You're in. Photos and sparks open when you get here.",
     nudgeAwayPlus: "You're in. With Danzo+ you can post and spark from anywhere.",
     sparkFar: "Sparks are for people at the event",
+    postFar: "Posting is for people at the event",
+    memberOnly: "For members",
+    memberOnlySub: "Members can join and see what's happening.",
     sparkFailed: "Couldn't send the spark. Try again.",
     sendSpark: "Send a spark",
     sparkedPill: "Spark sent",
@@ -161,15 +199,33 @@ const t = defineStrings({
     done: "Listo",
     saved: (p) => (p.video ? "Video guardado en tu galería" : "Foto guardada en tu galería"),
     saveFailed: (p) => (p.video ? "No se pudo guardar el video" : "No se pudo guardar la foto"),
-    mediaCount: (p) => `${p.n} fotos/videos`,
+    mediaCount: (p) => `${p.n} ${p.n === 1 ? "publicación" : "publicaciones"}`,
+    bringTitle: "¿Vas solo? Trae a alguien",
+    bringBody: "Es más fácil llegar con alguien.",
+    bringCta: "Invitar a un amigo",
     ended: "El evento terminó",
+    gone: "Este evento no está disponible",
     codeLabel: "Código:",
     emptyTitle: "Aún no hay contenido",
     emptySub: "Sé el primero en subir algo",
     joinToSee: "Únete para ver qué está pasando",
+    stepsTitle: "Cuando te unes",
+    seeWho: "Quién va",
+    membersGoing: "{n} miembros van",
+    s1: "Mira quién va.",
+    s1sub: "La lista se abre para quienes se unieron.",
+    s2: "Publica cuando llegues.",
+    s2sub: "Fotos y textos se abren a menos de {n} millas.",
+    s2open: "Publica ya.",
+    s2subOpen: "En este evento puedes publicar desde cualquier lugar.",
+    s3: "Manda un spark.",
+    s3sub: "En la foto de alguien. Solo esa persona lo ve.",
     joinToSeeSub: "Las fotos de este evento son para quienes se unieron.",
     joinEvent: "Unirme al evento",
     imGoing: "Voy a ir",
+    shareStory: "Compartir en tu historia",
+    linkCopied: "Link copiado. Agrégalo con el sticker de link.",
+    shareFailed: "No se pudo crear la imagen. Intenta de nuevo.",
     joinFailed: "No se pudo unir al evento. Intenta de nuevo.",
     comment: "Comentar",
     attendeesTitle: "Asistentes ({n})",
@@ -189,23 +245,427 @@ const t = defineStrings({
     boosted: "Sales primero en la lista por 30 minutos.",
     boostOn: "Con boost",
     boostWait: "Tu próximo boost estará listo el {date}.",
+    boostWaitSoon: "Tienes un boost por semana.",
     boostFar: "Únete al evento para usar boost.",
-    hostedBy: "Organiza {name}",
     listedBy: "Publicado por Danzo · No somos quien lo organiza",
+    danzoNight: "Una noche de Danzo · La organiza Danzo",
     starts: "Empieza {when}",
-    notStarted: "Las fotos y los sparks se abren cuando empiece.",
+    notStarted: "Ya puedes subir fotos y mandar sparks.",
+    openAll: "Abierto para todos",
+    openAllSub: "Los miembros pueden subir fotos y mandar sparks desde cualquier distancia, antes de que empiece. Solo tú ves esto.",
+    openOn: "Abierto desde cualquier distancia",
+    openFailed: "No se pudo cambiar. Inténtalo de nuevo.",
     nudgeHereTitle: "Ya estás aquí.",
     nudgeHereBody: "Sube una foto para que la gente de aquí te pueda mandar un spark.",
-    nudgeAdd: "Subir foto",
+    nudgeAdd: "Agregar algo",
     nudgeNotNow: "Ahora no",
     nudgeAway: "Ya te uniste. Las fotos y los sparks se abren cuando llegues.",
     nudgeAwayPlus: "Ya te uniste. Con Danzo+ puedes subir fotos y mandar sparks desde cualquier lugar.",
     sparkFar: "Los sparks son para la gente que está en el evento",
+    postFar: "Publicar es para quien está en el evento",
+    memberOnly: "Para miembros",
+    memberOnlySub: "Los miembros pueden unirse y ver qué está pasando.",
     sparkFailed: "No se pudo mandar el spark. Intenta de nuevo.",
     sendSpark: "Mandar un spark",
     sparkedPill: "Spark enviado",
     showMe: "Aparecer en esta lista",
     showMeHint: "Solo la gente de este evento puede ver la lista.",
+  },
+  de: {
+    viewComments: (p) => (p.n === 1 ? "1 Kommentar ansehen" : `Alle ${p.n} Kommentare ansehen`),
+    deleteTitle: "Post löschen",
+    deleteConfirm: "Bist du sicher? Das kann nicht rückgängig gemacht werden.",
+    cancel: "Abbrechen",
+    delete: "Löschen",
+    error: "Hoppla",
+    deleteFailed: "Post konnte nicht gelöscht werden. Versuch es nochmal.",
+    reportTitle: "Inhalt melden",
+    reportWhy: "Warum meldest du das?",
+    inappropriate: "Unangemessen",
+    spam: "Spam",
+    harassment: "Belästigung",
+    reportFailed: "Meldung konnte nicht gesendet werden. Versuch es nochmal.",
+    thanks: "Danke",
+    reportSent: "Deine Meldung wurde gesendet",
+    sharePrivate: "{emoji} {name}: du bist eingeladen! Code: {code}\n{url}",
+    sharePublic: "{emoji} {name}: du bist eingeladen!\n{url}",
+    permissionTitle: "Berechtigung nötig",
+    permissionMsg: "Wir brauchen Zugriff auf deine Fotos, um das zu speichern",
+    downloadFailed: (p) =>
+      p.video
+        ? "Das Video konnte nicht geladen werden. Versuch es nochmal."
+        : "Das Foto konnte nicht geladen werden. Versuch es nochmal.",
+    done: "Fertig",
+    saved: (p) => (p.video ? "Video in deinen Fotos gespeichert" : "Foto in deinen Fotos gespeichert"),
+    saveFailed: (p) => (p.video ? "Video konnte nicht gespeichert werden" : "Foto konnte nicht gespeichert werden"),
+    mediaCount: (p) => `${p.n} ${p.n === 1 ? "Post" : "Posts"}`,
+    bringTitle: "Allein unterwegs? Bring jemanden mit",
+    bringBody: "Mit einem Freund reinzugehen ist leichter.",
+    bringCta: "Freund einladen",
+    ended: "Dieses Event ist vorbei",
+    gone: "Dieses Event ist nicht verfügbar",
+    codeLabel: "Code:",
+    emptyTitle: "Noch nichts hier",
+    emptySub: "Poste als Erster etwas",
+    joinToSee: "Mach mit und sieh, was los ist",
+    stepsTitle: "Wenn du mitmachst",
+    seeWho: "Wer hingeht",
+    membersGoing: "{n} Mitglieder gehen hin",
+    s1: "Sieh, wer hingeht.",
+    s1sub: "Die Liste ist für alle offen, die beigetreten sind.",
+    s2: "Poste, wenn du da bist.",
+    s2sub: "Fotos und Texte öffnen sich, sobald du weniger als {n} Meilen entfernt bist.",
+    s2open: "Poste jetzt.",
+    s2subOpen: "Bei diesem Event sind Fotos und Texte von überall aus offen.",
+    s3: "Schick ein Spark.",
+    s3sub: "Auf das Foto von jemandem. Nur diese Person sieht es.",
+    joinToSeeSub: "Fotos von diesem Event sind für alle, die beigetreten sind.",
+    joinEvent: "Event beitreten",
+    imGoing: "Ich gehe hin",
+    shareStory: "In deiner Story teilen",
+    linkCopied: "Link kopiert. Füg ihn mit dem Link-Sticker hinzu.",
+    shareFailed: "Das Bild konnte nicht erstellt werden. Versuch es nochmal.",
+    joinFailed: "Beitritt zum Event fehlgeschlagen. Versuch es nochmal.",
+    comment: "Kommentieren",
+    attendeesTitle: "Wer hingeht ({n})",
+    attendeesEmpty: "Noch niemand hier",
+    attendeesLocked: "Tritt dem Event bei, um zu sehen, wer da ist.",
+    attendeesFar: "Nur Leute beim Event sehen, wer da ist.",
+    watching: "Du schaust aus {d} Entfernung zu · mach mit, wenn du da bist",
+    sparkSent: "Gesendet. Nur diese Person sieht es.",
+    sparkAlready: "Du hast dieser Person heute schon ein Spark geschickt",
+    sparkLimit: "Deine Sparks für heute sind aufgebraucht",
+    sparkLeft: (p) => (p.n === 1 ? "Gesendet. Noch 1 Spark heute Abend." : `Gesendet. Noch ${p.n} Sparks heute Abend.`),
+    noteTitle: "Notiz hinzufügen",
+    noteMsg: "Kommt mit deinem Spark. Nur diese Person sieht sie.",
+    noteSend: "Spark senden",
+    addNote: "Notiz hinzufügen",
+    boostMe: "Boosten",
+    boosted: "Du stehst 30 Minuten lang ganz oben auf der Liste.",
+    boostOn: "Geboostet",
+    boostWait: "Dein nächster Boost ist am {date} bereit.",
+    boostWaitSoon: "Du hast einen Boost pro Woche.",
+    boostFar: "Tritt dem Event bei, um zu boosten.",
+    listedBy: "Gelistet von Danzo · Nicht der Veranstalter",
+    danzoNight: "Ein Danzo-Abend · Veranstaltet von Danzo",
+    starts: "Beginnt {when}",
+    notStarted: "Fotos und Sparks sind jetzt offen.",
+    openAll: "Offen für alle",
+    openAllSub: "Mitglieder können schon vor Beginn aus jeder Entfernung posten und Sparks senden. Nur du siehst das.",
+    openOn: "Offen aus jeder Entfernung",
+    openFailed: "Konnte nicht geändert werden. Versuch es nochmal.",
+    nudgeHereTitle: "Du bist da.",
+    nudgeHereBody: "Poste ein Foto, damit dir die Leute hier ein Spark senden können.",
+    nudgeAdd: "Etwas hinzufügen",
+    nudgeNotNow: "Nicht jetzt",
+    nudgeAway: "Du bist dabei. Fotos und Sparks öffnen sich, wenn du da bist.",
+    nudgeAwayPlus: "Du bist dabei. Mit Danzo+ kannst du von überall posten und Sparks senden.",
+    sparkFar: "Sparks sind für Leute beim Event",
+    postFar: "Posten ist für Leute beim Event",
+    memberOnly: "Für Mitglieder",
+    memberOnlySub: "Mitglieder können beitreten und sehen, was los ist.",
+    sparkFailed: "Spark konnte nicht gesendet werden. Versuch es nochmal.",
+    sendSpark: "Spark senden",
+    sparkedPill: "Spark gesendet",
+    showMe: "Mich in dieser Liste zeigen",
+    showMeHint: "Nur Leute bei diesem Event sehen die Liste.",
+  },
+  fr: {
+    viewComments: (p) => (p.n === 1 ? "Voir 1 commentaire" : `Voir les ${p.n} commentaires`),
+    deleteTitle: "Supprimer le post",
+    deleteConfirm: "Tu es sûr ? C'est irréversible.",
+    cancel: "Annuler",
+    delete: "Supprimer",
+    error: "Oups",
+    deleteFailed: "Impossible de supprimer le post. Réessaie.",
+    reportTitle: "Signaler le contenu",
+    reportWhy: "Pourquoi tu le signales ?",
+    inappropriate: "Inapproprié",
+    spam: "Spam",
+    harassment: "Harcèlement",
+    reportFailed: "Impossible d'envoyer le signalement. Réessaie.",
+    thanks: "Merci",
+    reportSent: "Ton signalement a été envoyé",
+    sharePrivate: "{emoji} {name} : tu es invité ! Code : {code}\n{url}",
+    sharePublic: "{emoji} {name} : tu es invité !\n{url}",
+    permissionTitle: "Autorisation requise",
+    permissionMsg: "On a besoin d'accéder à tes photos pour enregistrer ceci",
+    downloadFailed: (p) =>
+      p.video
+        ? "Impossible de télécharger la vidéo. Réessaie."
+        : "Impossible de télécharger la photo. Réessaie.",
+    done: "C'est fait",
+    saved: (p) => (p.video ? "Vidéo enregistrée dans tes photos" : "Photo enregistrée dans tes photos"),
+    saveFailed: (p) => (p.video ? "Impossible d'enregistrer la vidéo" : "Impossible d'enregistrer la photo"),
+    mediaCount: (p) => `${p.n} ${p.n === 1 ? "post" : "posts"}`,
+    bringTitle: "Tu y vas seul ? Viens avec quelqu'un",
+    bringBody: "C'est plus facile d'arriver avec un ami.",
+    bringCta: "Inviter un ami",
+    ended: "Cet événement est terminé",
+    gone: "Cet événement n'est pas disponible",
+    codeLabel: "Code :",
+    emptyTitle: "Rien pour l'instant",
+    emptySub: "Sois le premier à poster quelque chose",
+    joinToSee: "Rejoins pour voir ce qui se passe",
+    stepsTitle: "Quand tu rejoins",
+    seeWho: "Qui y va",
+    membersGoing: "{n} membres y vont",
+    s1: "Vois qui y va.",
+    s1sub: "La liste s'ouvre à ceux qui ont rejoint.",
+    s2: "Poste une fois sur place.",
+    s2sub: "Photos et textes s'ouvrent dès que tu es à moins de {n} miles.",
+    s2open: "Poste maintenant.",
+    s2subOpen: "Pour cet événement, photos et textes sont ouverts de partout.",
+    s3: "Envoie un spark.",
+    s3sub: "Sur la photo de quelqu'un. Seule cette personne le voit.",
+    joinToSeeSub: "Les photos de cet événement sont pour ceux qui ont rejoint.",
+    joinEvent: "Rejoindre l'événement",
+    imGoing: "J'y vais",
+    shareStory: "Partager en story",
+    linkCopied: "Lien copié. Ajoute-le avec le sticker lien.",
+    shareFailed: "Impossible de créer l'image. Réessaie.",
+    joinFailed: "Impossible de rejoindre l'événement. Réessaie.",
+    comment: "Commenter",
+    attendeesTitle: "Qui y va ({n})",
+    attendeesEmpty: "Personne pour l'instant",
+    attendeesLocked: "Rejoins l'événement pour voir qui est là.",
+    attendeesFar: "Seules les personnes sur place voient qui est là.",
+    watching: "Tu regardes à {d} · participe une fois sur place",
+    sparkSent: "Envoyé. Seule cette personne le voit.",
+    sparkAlready: "Tu lui as déjà envoyé un spark aujourd'hui",
+    sparkLimit: "Tu as utilisé tes sparks du jour",
+    sparkLeft: (p) => (p.n === 1 ? "Envoyé. Il te reste 1 spark ce soir." : `Envoyé. Il te reste ${p.n} sparks ce soir.`),
+    noteTitle: "Ajoute un mot",
+    noteMsg: "Il accompagne ton spark. Seule cette personne le voit.",
+    noteSend: "Envoyer le spark",
+    addNote: "Ajouter un mot",
+    boostMe: "Me booster",
+    boosted: "Tu es en tête de liste pendant 30 minutes.",
+    boostOn: "Boosté",
+    boostWait: "Ton prochain boost sera prêt le {date}.",
+    boostWaitSoon: "Tu as un boost par semaine.",
+    boostFar: "Rejoins l'événement pour booster.",
+    listedBy: "Publié par Danzo · Pas l'organisateur",
+    danzoNight: "Une soirée Danzo · Organisée par Danzo",
+    starts: "Commence {when}",
+    notStarted: "Photos et sparks sont ouverts.",
+    openAll: "Ouvert à tous",
+    openAllSub: "Les membres peuvent poster et envoyer des sparks de n'importe où, avant le début. Toi seul vois ceci.",
+    openOn: "Ouvert à toute distance",
+    openFailed: "Impossible de modifier. Réessaie.",
+    nudgeHereTitle: "Tu es sur place.",
+    nudgeHereBody: "Poste une photo pour que les gens ici puissent t'envoyer un spark.",
+    nudgeAdd: "Ajouter quelque chose",
+    nudgeNotNow: "Pas maintenant",
+    nudgeAway: "C'est bon, tu es inscrit. Photos et sparks s'ouvrent à ton arrivée.",
+    nudgeAwayPlus: "C'est bon, tu es inscrit. Avec Danzo+, tu peux poster et envoyer des sparks de partout.",
+    sparkFar: "Les sparks sont pour les personnes sur place",
+    postFar: "Poster, c'est pour les personnes sur place",
+    memberOnly: "Pour les membres",
+    memberOnlySub: "Les membres peuvent rejoindre et voir ce qui se passe.",
+    sparkFailed: "Impossible d'envoyer le spark. Réessaie.",
+    sendSpark: "Envoyer un spark",
+    sparkedPill: "Spark envoyé",
+    showMe: "M'afficher dans cette liste",
+    showMeHint: "Seules les personnes à cet événement voient la liste.",
+  },
+  it: {
+    viewComments: (p) => (p.n === 1 ? "Vedi 1 commento" : `Vedi tutti i ${p.n} commenti`),
+    deleteTitle: "Elimina post",
+    deleteConfirm: "Sei sicuro? Non si può annullare.",
+    cancel: "Annulla",
+    delete: "Elimina",
+    error: "Ops",
+    deleteFailed: "Impossibile eliminare il post. Riprova.",
+    reportTitle: "Segnala contenuto",
+    reportWhy: "Perché lo segnali?",
+    inappropriate: "Inappropriato",
+    spam: "Spam",
+    harassment: "Molestie",
+    reportFailed: "Impossibile inviare la segnalazione. Riprova.",
+    thanks: "Grazie",
+    reportSent: "La tua segnalazione è stata inviata",
+    sharePrivate: "{emoji} {name}: sei invitato! Codice: {code}\n{url}",
+    sharePublic: "{emoji} {name}: sei invitato!\n{url}",
+    permissionTitle: "Serve un permesso",
+    permissionMsg: "Ci serve l'accesso alle tue foto per salvarlo",
+    downloadFailed: (p) =>
+      p.video
+        ? "Impossibile scaricare il video. Riprova."
+        : "Impossibile scaricare la foto. Riprova.",
+    done: "Fatto",
+    saved: (p) => (p.video ? "Video salvato nelle tue foto" : "Foto salvata nelle tue foto"),
+    saveFailed: (p) => (p.video ? "Impossibile salvare il video" : "Impossibile salvare la foto"),
+    mediaCount: (p) => `${p.n} post`,
+    bringTitle: "Vai da solo? Porta qualcuno",
+    bringBody: "È più facile arrivare con un amico.",
+    bringCta: "Invita un amico",
+    ended: "Questo evento è finito",
+    gone: "Questo evento non è disponibile",
+    codeLabel: "Codice:",
+    emptyTitle: "Ancora niente qui",
+    emptySub: "Pubblica tu per primo",
+    joinToSee: "Partecipa per vedere cosa succede",
+    stepsTitle: "Quando partecipi",
+    seeWho: "Chi ci va",
+    membersGoing: "{n} membri ci vanno",
+    s1: "Vedi chi ci va.",
+    s1sub: "La lista si apre a chi partecipa.",
+    s2: "Pubblica quando arrivi.",
+    s2sub: "Foto e testi si aprono quando sei a meno di {n} miglia.",
+    s2open: "Pubblica ora.",
+    s2subOpen: "Per questo evento foto e testi sono aperti da ovunque.",
+    s3: "Manda uno spark.",
+    s3sub: "Sulla foto di qualcuno. Lo vede solo quella persona.",
+    joinToSeeSub: "Le foto di questo evento sono per chi partecipa.",
+    joinEvent: "Partecipa all'evento",
+    imGoing: "Ci vado",
+    shareStory: "Condividi nella storia",
+    linkCopied: "Link copiato. Aggiungilo con lo sticker link.",
+    shareFailed: "Impossibile creare l'immagine. Riprova.",
+    joinFailed: "Impossibile partecipare all'evento. Riprova.",
+    comment: "Commenta",
+    attendeesTitle: "Chi ci va ({n})",
+    attendeesEmpty: "Ancora nessuno qui",
+    attendeesLocked: "Partecipa all'evento per vedere chi c'è.",
+    attendeesFar: "Solo chi è all'evento può vedere chi c'è.",
+    watching: "Guardi da {d} di distanza · partecipa quando sei qui",
+    sparkSent: "Inviato. Lo vede solo quella persona.",
+    sparkAlready: "Gli hai già mandato uno spark oggi",
+    sparkLimit: "Hai usato i tuoi sparks di oggi",
+    sparkLeft: (p) => (p.n === 1 ? "Inviato. Ti resta 1 spark stasera." : `Inviato. Ti restano ${p.n} sparks stasera.`),
+    noteTitle: "Aggiungi una nota",
+    noteMsg: "Va con il tuo spark. La vede solo quella persona.",
+    noteSend: "Invia spark",
+    addNote: "Aggiungi nota",
+    boostMe: "Boost",
+    boosted: "Sei primo nella lista per 30 minuti.",
+    boostOn: "Con boost",
+    boostWait: "Il tuo prossimo boost sarà pronto il {date}.",
+    boostWaitSoon: "Hai un boost a settimana.",
+    boostFar: "Partecipa all'evento per usare il boost.",
+    listedBy: "Pubblicato da Danzo · Non è l'organizzatore",
+    danzoNight: "Una serata Danzo · Organizzata da Danzo",
+    starts: "Inizia {when}",
+    notStarted: "Foto e sparks sono già aperti.",
+    openAll: "Aperto a tutti",
+    openAllSub: "I membri possono pubblicare e mandare sparks da qualsiasi distanza, prima che inizi. Lo vedi solo tu.",
+    openOn: "Aperto da qualsiasi distanza",
+    openFailed: "Impossibile cambiarlo. Riprova.",
+    nudgeHereTitle: "Sei qui.",
+    nudgeHereBody: "Pubblica una foto così chi è qui può mandarti uno spark.",
+    nudgeAdd: "Aggiungi qualcosa",
+    nudgeNotNow: "Non ora",
+    nudgeAway: "Ci sei. Foto e sparks si aprono quando arrivi.",
+    nudgeAwayPlus: "Ci sei. Con Danzo+ puoi pubblicare e mandare sparks da ovunque.",
+    sparkFar: "Gli sparks sono per chi è all'evento",
+    postFar: "Pubblicare è per chi è all'evento",
+    memberOnly: "Per i membri",
+    memberOnlySub: "I membri possono partecipare e vedere cosa succede.",
+    sparkFailed: "Impossibile mandare lo spark. Riprova.",
+    sendSpark: "Manda uno spark",
+    sparkedPill: "Spark inviato",
+    showMe: "Mostrami in questa lista",
+    showMeHint: "Solo chi è a questo evento può vedere la lista.",
+  },
+  pt: {
+    viewComments: (p) => (p.n === 1 ? "Ver 1 comentário" : `Ver os ${p.n} comentários`),
+    deleteTitle: "Eliminar publicação",
+    deleteConfirm: "Tens a certeza? Isto não pode ser desfeito.",
+    cancel: "Cancelar",
+    delete: "Eliminar",
+    error: "Ups",
+    deleteFailed: "Não foi possível eliminar a publicação. Tenta outra vez.",
+    reportTitle: "Denunciar conteúdo",
+    reportWhy: "Porque queres denunciar isto?",
+    inappropriate: "Inapropriado",
+    spam: "Spam",
+    harassment: "Assédio",
+    reportFailed: "Não foi possível enviar a denúncia. Tenta outra vez.",
+    thanks: "Obrigado",
+    reportSent: "A tua denúncia foi enviada",
+    sharePrivate: "{emoji} {name}: estás convidado! Código: {code}\n{url}",
+    sharePublic: "{emoji} {name}: estás convidado!\n{url}",
+    permissionTitle: "Permissão necessária",
+    permissionMsg: "Precisamos de acesso às tuas fotos para guardar isto",
+    downloadFailed: (p) =>
+      p.video
+        ? "Não foi possível transferir o vídeo. Tenta outra vez."
+        : "Não foi possível transferir a foto. Tenta outra vez.",
+    done: "Feito",
+    saved: (p) => (p.video ? "Vídeo guardado nas tuas fotos" : "Foto guardada nas tuas fotos"),
+    saveFailed: (p) => (p.video ? "Não foi possível guardar o vídeo" : "Não foi possível guardar a foto"),
+    mediaCount: (p) => `${p.n} ${p.n === 1 ? "publicação" : "publicações"}`,
+    bringTitle: "Vais sozinho? Leva alguém",
+    bringBody: "É mais fácil chegar com um amigo.",
+    bringCta: "Convidar um amigo",
+    ended: "Este evento terminou",
+    gone: "Este evento não está disponível",
+    codeLabel: "Código:",
+    emptyTitle: "Ainda não há nada",
+    emptySub: "Sê o primeiro a publicar algo",
+    joinToSee: "Junta-te para ver o que se passa",
+    stepsTitle: "Quando te juntas",
+    seeWho: "Quem vai",
+    membersGoing: "{n} membros vão",
+    s1: "Vê quem vai.",
+    s1sub: "A lista abre para quem se juntou.",
+    s2: "Publica quando chegares.",
+    s2sub: "Fotos e textos abrem quando estiveres a menos de {n} milhas.",
+    s2open: "Publica já.",
+    s2subOpen: "Neste evento, fotos e textos estão abertos em qualquer lugar.",
+    s3: "Envia um spark.",
+    s3sub: "Na foto de alguém. Só essa pessoa o vê.",
+    joinToSeeSub: "As fotos deste evento são para quem se juntou.",
+    joinEvent: "Juntar-me ao evento",
+    imGoing: "Eu vou",
+    shareStory: "Partilhar na tua story",
+    linkCopied: "Link copiado. Adiciona-o com o sticker de link.",
+    shareFailed: "Não foi possível criar a imagem. Tenta outra vez.",
+    joinFailed: "Não foi possível juntar-te ao evento. Tenta outra vez.",
+    comment: "Comentar",
+    attendeesTitle: "Quem vai ({n})",
+    attendeesEmpty: "Ainda não está ninguém",
+    attendeesLocked: "Junta-te ao evento para ver quem está.",
+    attendeesFar: "Só quem está no evento pode ver quem está.",
+    watching: "Estás a ver a {d} · participa quando estiveres aqui",
+    sparkSent: "Enviado. Só essa pessoa o vê.",
+    sparkAlready: "Já lhe enviaste um spark hoje",
+    sparkLimit: "Já usaste os teus sparks de hoje",
+    sparkLeft: (p) => (p.n === 1 ? "Enviado. Resta-te 1 spark esta noite." : `Enviado. Restam-te ${p.n} sparks esta noite.`),
+    noteTitle: "Adiciona uma nota",
+    noteMsg: "Vai com o teu spark. Só essa pessoa a vê.",
+    noteSend: "Enviar spark",
+    addNote: "Adicionar nota",
+    boostMe: "Boost",
+    boosted: "Ficas em primeiro na lista durante 30 minutos.",
+    boostOn: "Com boost",
+    boostWait: "O teu próximo boost fica pronto a {date}.",
+    boostWaitSoon: "Tens um boost por semana.",
+    boostFar: "Junta-te ao evento para usar o boost.",
+    listedBy: "Publicado pelo Danzo · Não é o organizador",
+    danzoNight: "Uma noite Danzo · Organizada pelo Danzo",
+    starts: "Começa {when}",
+    notStarted: "Fotos e sparks já estão abertos.",
+    openAll: "Aberto a todos",
+    openAllSub: "Os membros podem publicar e enviar sparks de qualquer distância, antes de começar. Só tu vês isto.",
+    openOn: "Aberto a qualquer distância",
+    openFailed: "Não foi possível alterar. Tenta outra vez.",
+    nudgeHereTitle: "Já estás aqui.",
+    nudgeHereBody: "Publica uma foto para que as pessoas aqui te possam enviar um spark.",
+    nudgeAdd: "Adicionar algo",
+    nudgeNotNow: "Agora não",
+    nudgeAway: "Já estás dentro. Fotos e sparks abrem quando chegares.",
+    nudgeAwayPlus: "Já estás dentro. Com o Danzo+ podes publicar e enviar sparks de qualquer lugar.",
+    sparkFar: "Os sparks são para quem está no evento",
+    postFar: "Publicar é para quem está no evento",
+    memberOnly: "Para membros",
+    memberOnlySub: "Os membros podem juntar-se e ver o que se passa.",
+    sparkFailed: "Não foi possível enviar o spark. Tenta outra vez.",
+    sendSpark: "Enviar um spark",
+    sparkedPill: "Spark enviado",
+    showMe: "Aparecer nesta lista",
+    showMeHint: "Só quem está neste evento pode ver a lista.",
   },
 });
 
@@ -250,6 +710,7 @@ const PedaPostRow = memo(function PedaPostRow({
   sparked,
   onSpark,
 }: PedaPostRowProps) {
+  const photo = usePhotoRatio();
   const heartScale = useSharedValue(0);
   const heartOpacity = useSharedValue(0);
 
@@ -310,8 +771,12 @@ const PedaPostRow = memo(function PedaPostRow({
             </View>
           ) : (
             <Image
-              source={{ uri: item.thumbnail_url || item.media_url }}
-              style={styles.postImage}
+              // Photos load the full image (the thumbnail can be a 600 px copy that looks soft);
+              // videos show their poster frame
+              source={{ uri: item.media_type === "video" ? item.thumbnail_url || item.media_url : item.media_url }}
+              style={[styles.postImage, { aspectRatio: photo.ratio }]}
+              contentFit="cover"
+              onLoad={photo.onLoad}
               placeholder={item.blur_data ? { uri: item.blur_data } : { blurhash: "L00000fQfQfQ~qfQfQfQfQfQfQfQ" }}
               placeholderContentFit="cover"
               transition={200}
@@ -344,7 +809,7 @@ const PedaPostRow = memo(function PedaPostRow({
             </Text>
           )}
         </TouchableOpacity>
-        {canSpark && item.user_id !== userId && (
+        {canSpark && item.user_id !== userId && item.user_id !== OFFICIAL_ACCOUNT_ID && (
           <TouchableOpacity
             style={styles.actionBtnInline}
             onPress={() => onSpark(item)}
@@ -387,6 +852,7 @@ export default function PedaViewScreen() {
   const { id, joined } = useLocalSearchParams<{ id: string; joined?: string }>();
   const router = useRouter();
   const [peda, setPeda] = useState<Peda | null>(null);
+  const [missing, setMissing] = useState(false);
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -400,6 +866,7 @@ export default function PedaViewScreen() {
   const [sparked, setSparked] = useState<Set<string>>(new Set());
   const [match, setMatch] = useState<{ id: string; username: string; avatar_url: string | null } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastSpark, setToastSpark] = useState(true);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
@@ -415,6 +882,8 @@ export default function PedaViewScreen() {
   }, []);
   const [attendees, setAttendees] = useState<Profile[]>([]);
   const [attendeesVisible, setAttendeesVisible] = useState(false);
+  // "+": photo/video or a written note
+  const [postSheet, setPostSheet] = useState(false);
   const [myHidden, setMyHidden] = useState(false);
   const swipeY = useSharedValue(0);
   const bgOpacity = useSharedValue(1);
@@ -468,12 +937,14 @@ export default function PedaViewScreen() {
   }));
 
   const fetchPeda = useCallback(async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("pedas")
       .select("*")
       .eq("id", id)
-      .single();
+      .maybeSingle();
     if (data) setPeda(data as Peda);
+    // Gone, or a private event they haven't joined (no signal isn't "gone")
+    setMissing(!data && !error);
   }, [id]);
 
   const fetchPosts = useCallback(async () => {
@@ -492,7 +963,9 @@ export default function PedaViewScreen() {
 
       if (error || !data) return;
 
-      const postIds = data.map((p: any) => p.id);
+      const blocked = new Set<string>(await myHiddenPeople(user.id, false));
+      const shown = data.filter((p: any) => !blocked.has(p.user_id));
+      const postIds = shown.map((p: any) => p.id);
       let likedSet = new Set<string>();
       if (postIds.length > 0) {
         const { data: likes } = await supabase
@@ -504,7 +977,7 @@ export default function PedaViewScreen() {
       }
 
       setPosts(
-        data.map((p: any) => ({
+        shown.map((p: any) => ({
           ...p,
           liked_by_me: likedSet.has(p.id),
         })) as Post[]
@@ -550,8 +1023,10 @@ export default function PedaViewScreen() {
       const boosted = (r: any) => (r.boosted_until && new Date(r.boosted_until).getTime() > now ? 1 : 0);
       const rows = [...(data as any[])].sort((a, b) => boosted(b) - boosted(a));
       setMyHidden(!!rows.find((r) => r.user_id === userId)?.hidden);
+      const blocked = new Set<string>(userId ? await myHiddenPeople(userId) : []);
       setAttendees(
         rows
+          .filter((r) => !blocked.has(r.user_id))
           .filter((r) => !r.hidden || r.user_id === userId)
           .map((r) => r.profiles)
           .filter(Boolean) as Profile[]
@@ -572,7 +1047,7 @@ export default function PedaViewScreen() {
   }
 
   function showAttendees() {
-    if (isAttendee && !here.here && !here.checking) {
+    if (isAttendee && !here.here && !here.checking && !openAccess) {
       Alert.alert(peda?.name ?? "", t("attendeesFar"));
       return;
     }
@@ -620,6 +1095,20 @@ export default function PedaViewScreen() {
       supabase.removeChannel(channel);
     };
   }, [id, fetchPosts]);
+
+  // Back from the camera (or another screen): show the new photo even if the
+  // live connection is down
+  const firstFocus = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
+      fetchPosts();
+      fetchPeda();
+    }, [fetchPosts, fetchPeda])
+  );
 
   const applyLikeState = useCallback(
     (postId: string, liked: boolean, delta: number) => {
@@ -793,7 +1282,9 @@ export default function PedaViewScreen() {
   async function saveToGallery() {
     if (!selectedPost) return;
     const isVideo = selectedPost.media_type === "video";
-    const { status } = await MediaLibrary.requestPermissionsAsync();
+    // Android: saving only, no access to the gallery (Google Play photo policy).
+    // iOS keeps asking as before.
+    const { status } = await MediaLibrary.requestPermissionsAsync(Platform.OS === "android");
     if (status !== "granted") {
       Alert.alert(
         t("permissionTitle"),
@@ -831,15 +1322,33 @@ export default function PedaViewScreen() {
     ? new Date(peda.expires_at).getTime() < Date.now()
     : false;
 
-  // Here (joined + within 5 km) vs watching from afar
+  // Here (joined + within the event radius, lib/here.ts) vs watching from afar
   const here = useHere((peda as any)?.location, isAttendee && !isExpired);
+  // James's per-event switch (1.0.19): no distance check for photos, sparks
+  // and the attendee list. The server enforces the same (send_spark).
+  const openAccess = !!(peda as any)?.open_access;
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [savingOpen, setSavingOpen] = useState(false);
+  useEffect(() => {
+    if (!userId) return;
+    supabase.rpc("is_danzo_admin").then(({ data }) => setIsAdmin(data === true));
+  }, [userId]);
+  async function toggleOpenAccess(on: boolean) {
+    if (!peda || savingOpen) return;
+    Haptics.selectionAsync();
+    setSavingOpen(true);
+    setPeda((cur: any) => (cur ? { ...cur, open_access: on } : cur));
+    const { data, error } = await supabase.rpc("set_open_access", { p_peda: peda.id, p_on: on });
+    setSavingOpen(false);
+    if (error || data !== true) {
+      setPeda((cur: any) => (cur ? { ...cur, open_access: !on } : cur));
+      Alert.alert(peda.name, t("openFailed"));
+    }
+  }
   const plus = usePlus();
   const upcoming = isUpcoming(peda?.starts_at);
-  const canJoin = attendeeChecked && !isAttendee && !!peda && !peda.is_private && !isExpired;
-  const [host, setHost] = useState<PublicHost | null>(null);
-  useEffect(() => {
-    if (peda?.created_by) hostFor(peda.created_by).then(setHost);
-  }, [peda?.created_by]);
+  const member = useMembership();
+  const canJoin = member.canParticipate && attendeeChecked && !isAttendee && !!peda && !peda.is_private && !isExpired;
 
   // Right after joining, tell them what they can do from where they are
   const [justJoined, setJustJoined] = useState(joined === "1");
@@ -852,18 +1361,37 @@ export default function PedaViewScreen() {
       pedaId: peda.id,
       location: (peda as any).location,
       upcoming,
-      plusActive: plus.info.active,
+      plusActive: plus.info.anywhere || openAccess,
     }).then(setJoinNudge);
-  }, [justJoined, isAttendee, peda, userId, isExpired, upcoming, plus.info.active]);
+  }, [justJoined, isAttendee, peda, userId, isExpired, upcoming, plus.info.anywhere, openAccess]);
   useEffect(() => {
     if (!joinNudge || joinNudge === "here") return;
     const timer = setTimeout(() => setJoinNudge(null), 5000);
     return () => clearTimeout(timer);
   }, [joinNudge]);
 
+  // Just joined: bring someone (once per event, after the first message)
+  const [bringCard, setBringCard] = useState(false);
+  const joinedNow = useRef(false);
+  useEffect(() => {
+    if (justJoined) joinedNow.current = true;
+    if (!joinedNow.current || justJoined || !isAttendee || joinNudge || !peda || isExpired || peda.is_private) return;
+    const timer = setTimeout(async () => {
+      joinedNow.current = false;
+      if (!(await firstTimeForEvent(peda.id))) return;
+      logFunnel("join_bring_view", peda.id);
+      setBringCard(true);
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [justJoined, isAttendee, joinNudge, peda, isExpired]);
+
+  useEffect(() => {
+    if (peda?.id) logFunnel("event_view", peda.id);
+  }, [peda?.id]);
+
   // The paywall is a router screen: close our own modals first so it isn't
   // hidden behind them.
-  function openPlus(reason: "limit" | "note" | "boost" | "anywhere" | "post") {
+  function openPlus(reason: "limit" | "note" | "boost") {
     setAttendeesVisible(false);
     if (modalVisible) dismissModal();
     setTimeout(() => router.push(`/plus?reason=${reason}`), 350);
@@ -877,7 +1405,7 @@ export default function PedaViewScreen() {
     });
   }, [posts]);
 
-  // Opened from a link, a push or a host's profile: join right here
+  // Opened from a link or a push: join right here
   async function joinEvent() {
     if (!peda || !userId || joining) return;
     setJoining(true);
@@ -887,9 +1415,11 @@ export default function PedaViewScreen() {
       .upsert({ peda_id: peda.id, user_id: userId });
     setJoining(false);
     if (error) {
+      logFunnel("event_join_error", peda.id, error.code || "fail");
       Alert.alert(t("error"), t("joinFailed"));
       return;
     }
+    logFunnel("event_join", peda.id, "event");
     setIsAttendee(true);
     setJustJoined(true);
     fetchPeda();
@@ -903,7 +1433,52 @@ export default function PedaViewScreen() {
     }
   }
 
-  function showToast(text: string) {
+  // Real count for people who haven't joined: paying members, from 5 up
+  const [members, setMembers] = useState<number | null>(null);
+  useEffect(() => {
+    if (id) memberCount(String(id)).then(setMembers);
+  }, [id, isAttendee]);
+
+  // "I'm going" card for Instagram Stories (1.0.17)
+  const [shareCard, setShareCard] = useState<ShareCardData | null>(null);
+  const [sharing, setSharing] = useState(false);
+  async function shareStory() {
+    if (!peda || sharing) return;
+    setSharing(true);
+    logFunnel("share_event_tap", peda.id);
+    setShareCard(await buildShareCard(peda));
+  }
+  const onCardCaptured = useCallback(
+    async (uri: string | null) => {
+      setShareCard(null);
+      if (!uri || !peda) {
+        setSharing(false);
+        showToast(t("shareFailed"), false);
+        return;
+      }
+      const link = shareLink(peda.id);
+      // Say the link is copied before Instagram takes over the screen
+      copyText(link);
+      showToast(t("linkCopied"), false);
+      await new Promise((r) => setTimeout(r, 1200));
+      const opened = await shareToInstagramStories(uri, FB_APP_ID, link);
+      if (opened) {
+        logFunnel("share_event_done", peda.id);
+      } else {
+        // No Instagram: the system share sheet with the image
+        try {
+          const res = await Share.share({ url: uri });
+          if (res.action === Share.sharedAction) logFunnel("share_event_done", peda.id);
+        } catch {}
+      }
+      setSharing(false);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [peda]
+  );
+
+  function showToast(text: string, spark = true) {
+    setToastSpark(spark);
     setToast(text);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 2200);
@@ -911,11 +1486,10 @@ export default function PedaViewScreen() {
 
   const handleSpark = useCallback(
     async (post: Post, note?: string) => {
-      // Not at the event: sparking from anywhere is a Danzo+ feature
+      // Sparks are only for people at the event
       const far = !here.coords || !here.here;
-      if (far && !plus.info.active) {
-        if (plus.info.enabled) openPlus("anywhere");
-        else showToast(t("sparkFar"));
+      if (far && !plus.info.anywhere && !openAccess) {
+        showToast(t("sparkFar"));
         return;
       }
       // Out of sparks tonight: straight to Danzo+
@@ -930,7 +1504,9 @@ export default function PedaViewScreen() {
       }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       setSparked((prev) => new Set(prev).add(post.id));
+      logFunnel("spark_start", peda?.id);
       const result = await sendSpark(post.id, post.user_id, here.coords ?? { latitude: 0, longitude: 0 }, note);
+      logFunnel("spark_done", peda?.id, result);
       if (result === "sent") {
         const limit = plus.info.enabled ? plus.info.sparksLimit : null;
         const left = limit != null ? limit - plus.info.sparksUsed - 1 : null;
@@ -938,6 +1514,7 @@ export default function PedaViewScreen() {
         plus.refresh();
       }
       else if (result === "matched") {
+        plus.refresh();
         setMatch({
           id: post.user_id,
           username: post.profiles?.username ?? "",
@@ -955,10 +1532,6 @@ export default function PedaViewScreen() {
           openPlus("limit");
           return;
         }
-        if (result === "not_here" && plus.info.enabled && !plus.info.active) {
-          openPlus("anywhere");
-          return;
-        }
         showToast(
           result === "already" ? t("sparkAlready")
           : result === "limit" ? t("sparkLimit")
@@ -968,7 +1541,7 @@ export default function PedaViewScreen() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [here.coords, here.here, sparked, plus.info, modalVisible]
+    [here.coords, here.here, sparked, plus.info, modalVisible, openAccess]
   );
 
   // Danzo+: a note with the spark (free users see what it is)
@@ -1005,6 +1578,8 @@ export default function PedaViewScreen() {
       Alert.alert(t("boostOn"), t("boosted"));
       plus.refresh();
       fetchAttendees();
+    } else if (data === "wait" && !plus.info.nextBoostAt) {
+      Alert.alert(t("boostOn"), t("boostWaitSoon"));
     } else if (data === "wait" && plus.info.nextBoostAt) {
       const date = new Date(plus.info.nextBoostAt).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
       Alert.alert(t("boostOn"), t("boostWait", { date }));
@@ -1024,20 +1599,15 @@ export default function PedaViewScreen() {
   const renderHeader = () => (
     <View style={styles.headerContent}>
       <View style={styles.pedaMeta}>
-        <Text style={styles.pedaName}>{peda?.name ?? "..."}</Text>
+        <Text style={styles.pedaName}>{peda?.name ?? (missing ? t("gone") : "")}</Text>
         {peda && !upcoming && <TimeLeft expiresAt={peda.expires_at} />}
       </View>
 
-      {peda?.created_by === OFFICIAL_ACCOUNT_ID && <Text style={styles.listedBy}>{t("listedBy")}</Text>}
-
-      {host && peda && (
-        <TouchableOpacity style={styles.hostRow} onPress={() => router.push(`/user/${peda.created_by}`)} activeOpacity={0.7}>
-          <Ionicons name="checkmark-circle" size={15} color={colors.text} />
-          <Text style={styles.hostText} numberOfLines={1}>
-            {t("hostedBy", { name: host.name })} · {categoryLabel(host.category)}
-          </Text>
-        </TouchableOpacity>
-      )}
+      {peda?.danzo_night ? (
+        <Text style={styles.listedBy}>{t("danzoNight")}</Text>
+      ) : peda?.created_by === OFFICIAL_ACCOUNT_ID ? (
+        <Text style={styles.listedBy}>{t("listedBy")}</Text>
+      ) : null}
 
       {peda && upcoming && (
         <View style={styles.upcomingBox}>
@@ -1049,6 +1619,27 @@ export default function PedaViewScreen() {
         </View>
       )}
 
+      {isAdmin && peda && !isExpired && (
+        <View style={styles.openRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.showMeText}>{t("openAll")}</Text>
+            <Text style={styles.showMeHint}>{t("openAllSub")}</Text>
+          </View>
+          <Switch
+            value={openAccess}
+            onValueChange={toggleOpenAccess}
+            disabled={savingOpen}
+            trackColor={{ true: colors.text, false: colors.border }}
+            thumbColor={colors.background}
+            accessibilityLabel={t("openAll")}
+          />
+        </View>
+      )}
+      {!isAdmin && openAccess && !isExpired && (
+        <Text style={styles.listedBy}>{t("openOn")}</Text>
+      )}
+
+      {peda ? (
       <View style={styles.stats}>
         <TouchableOpacity
           style={styles.stat}
@@ -1056,14 +1647,16 @@ export default function PedaViewScreen() {
           hitSlop={ICON_HIT_SLOP}
         >
           <Ionicons name="people" size={18} color={colors.accent} />
+          {/* Small crowds read as empty: attendees see the list, others see no number */}
           <Text style={[styles.statText, styles.statLink]}>
-            {peda?.attendee_count ?? 0}
+            {isAttendee ? peda?.attendee_count ?? 0 : members != null ? t("membersGoing", { n: members }) : t("seeWho")}
           </Text>
         </TouchableOpacity>
         {isAttendee && (
           <Text style={styles.statText}>{t("mediaCount", { n: posts.length })}</Text>
         )}
       </View>
+      ) : null}
 
       {isExpired && (
         <View style={styles.expiredBadge}>
@@ -1089,7 +1682,7 @@ export default function PedaViewScreen() {
         onOpenModal={openModal}
         onToggleLike={handleToggleLike}
         onDoubleTapLike={handleDoubleTapLike}
-        canSpark={!isExpired && !upcoming}
+        canSpark={!isExpired}
         sparked={sparked.has(item.id)}
         onSpark={handleSpark}
         onPressUser={handlePressUser}
@@ -1124,9 +1717,11 @@ export default function PedaViewScreen() {
           >
             <Ionicons name="chevron-back" size={28} color={colors.text} />
           </TouchableOpacity>
+          {peda ? (
           <TouchableOpacity onPress={handleShare} hitSlop={ICON_HIT_SLOP} accessibilityRole="button" accessibilityLabel={a11y("share")}>
             <Ionicons name="share-outline" size={24} color={colors.text} />
           </TouchableOpacity>
+          ) : null}
         </View>
 
         <FlatList
@@ -1147,7 +1742,17 @@ export default function PedaViewScreen() {
             />
           }
           ListEmptyComponent={
-            loading ? null : (
+            loading ? null : canJoin ? (
+              <View style={styles.steps}>
+                <Text style={styles.stepsTitle} accessibilityRole="header">{t("stepsTitle")}</Text>
+                {(["s1", "s2", "s3"] as const).map((k) => (
+                  <View key={k} style={styles.stepRow}>
+                    <Text style={styles.stepTitle}>{t(openAccess && k === "s2" ? "s2open" : k)}</Text>
+                    <Text style={styles.stepSub}>{t(openAccess && k === "s2" ? "s2subOpen" : (`${k}sub` as "s1sub"), { n: hereRadiusMiles() })}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : missing ? null : (
               <View style={styles.emptyContainer}>
                 <Ionicons
                   name="camera-outline"
@@ -1155,15 +1760,17 @@ export default function PedaViewScreen() {
                   color={colors.textDimmer}
                 />
                 <Text style={styles.emptyText}>
-                  {canJoin ? t("joinToSee") : t("emptyTitle")}
+                  {!member.canParticipate ? t("memberOnly") : canJoin ? t("joinToSee") : t("emptyTitle")}
                 </Text>
                 <Text style={styles.emptySubtext}>
-                  {canJoin ? t("joinToSeeSub") : t("emptySub")}
+                  {!member.canParticipate ? t("memberOnlySub") : canJoin ? t("joinToSeeSub") : t("emptySub")}
                 </Text>
               </View>
             )
           }
         />
+
+        <MemberBanner bottom={Math.max(insets.bottom, spacing.lg) + spacing.sm} />
 
         {canJoin && (
           <TouchableOpacity
@@ -1181,24 +1788,72 @@ export default function PedaViewScreen() {
           </TouchableOpacity>
         )}
 
-        {isAttendee && !isExpired && !upcoming && joinNudge !== "here" && (
+        {member.canParticipate && isAttendee && !isExpired && upcoming && !peda?.is_private && (
           <TouchableOpacity
-            style={styles.cameraFab}
+            style={[styles.joinBtn, { bottom: Math.max(insets.bottom, spacing.lg) + spacing.sm }]}
+            onPress={shareStory}
+            disabled={sharing}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+          >
+            {sharing ? (
+              <ActivityIndicator color={colors.background} />
+            ) : (
+              <Text style={styles.joinBtnText}>{t("shareStory")}</Text>
+            )}
+          </TouchableOpacity>
+        )}
+
+        {member.canParticipate && isAttendee && !isExpired && !upcoming && !peda?.is_private && joinNudge !== "here" && (
+          <TouchableOpacity
+            style={styles.shareFab}
+            onPress={shareStory}
+            disabled={sharing}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={t("shareStory")}
+          >
+            {sharing ? (
+              <ActivityIndicator color={colors.text} />
+            ) : (
+              <Ionicons name="share-outline" size={24} color={colors.text} />
+            )}
+          </TouchableOpacity>
+        )}
+
+        {shareCard && <ShareCard data={shareCard} onCaptured={onCardCaptured} />}
+
+        {member.canParticipate && isAttendee && !isExpired && joinNudge !== "here" && (
+          <TouchableOpacity
+            style={[
+              styles.cameraFab,
+              // Before it starts the full-width "Share to your story" button sits at the bottom
+              upcoming && !peda?.is_private && { bottom: Math.max(insets.bottom, spacing.lg) + spacing.sm + 54 + spacing.lg },
+            ]}
             onPress={() => {
-              // Far away: posting from anywhere is a Danzo+ feature
-              if (!here.here && !here.checking && !plus.info.active && plus.info.enabled) {
-                openPlus("post");
+              // Photos are only for people at the event
+              if (!here.here && !here.checking && !plus.info.anywhere && !openAccess) {
+                showToast(t("postFar"));
                 return;
               }
-              router.push(`/camera?pedaId=${id}`);
+              setPostSheet(true);
             }}
             activeOpacity={0.8}
             accessibilityRole="button"
-            accessibilityLabel={a11y("camera")}
+            accessibilityLabel={a11y("addPost")}
           >
-            <Ionicons name="camera" size={28} color={colors.background} />
+            <Ionicons name="add" size={34} color={colors.background} />
           </TouchableOpacity>
         )}
+
+        <PostChoiceSheet
+          visible={postSheet}
+          onClose={() => setPostSheet(false)}
+          onPick={(kind) => {
+            setPostSheet(false);
+            router.push(`/camera?pedaId=${id}${openAccess ? "&open=1" : ""}${kind === "text" ? "&start=text" : ""}`);
+          }}
+        />
 
 
         {joinNudge && (
@@ -1219,7 +1874,7 @@ export default function PedaViewScreen() {
                     style={styles.joinNudgeBtn}
                     onPress={() => {
                       setJoinNudge(null);
-                      router.push(`/camera?pedaId=${id}`);
+                      setPostSheet(true);
                     }}
                   />
                   <TouchableOpacity
@@ -1239,6 +1894,25 @@ export default function PedaViewScreen() {
           </Animated.View>
         )}
 
+        {bringCard && !joinNudge && (
+          <Animated.View
+            entering={FadeIn.duration(180)}
+            exiting={FadeOut.duration(220)}
+            style={[styles.bringCard, { bottom: Math.max(insets.bottom, spacing.lg) + spacing.sm + (upcoming && !peda?.is_private ? 54 + spacing.lg + 84 : 84) }]}
+          >
+            <BringCard
+              title={t("bringTitle")}
+              body={t("bringBody")}
+              cta={t("bringCta")}
+              onInvite={async () => {
+                logFunnel("join_bring_tap", peda?.id);
+                if (await shareInvite("join")) setBringCard(false);
+              }}
+              onClose={() => setBringCard(false)}
+            />
+          </Animated.View>
+        )}
+
         {toast && (
           <Animated.View
             entering={FadeIn.duration(180)}
@@ -1247,7 +1921,7 @@ export default function PedaViewScreen() {
             pointerEvents="none"
           >
             <View style={styles.toastRow}>
-              <SparkIcon size={16} bare />
+              {toastSpark && <SparkIcon size={16} bare />}
               <Text style={styles.toastText}>{toast}</Text>
             </View>
           </Animated.View>
@@ -1305,7 +1979,7 @@ export default function PedaViewScreen() {
 
                 {selectedPost && (
                   <View style={styles.igBar}>
-                    {!isExpired && !upcoming && selectedPost.user_id !== userId ? (
+                    {!isExpired && selectedPost.user_id !== userId && selectedPost.user_id !== OFFICIAL_ACCOUNT_ID ? (
                       <>
                       <TouchableOpacity
                         style={styles.igCommentPill}
@@ -1458,9 +2132,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingBottom: spacing.lg,
   },
-  hostRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: spacing.sm },
-  hostText: { color: colors.text, fontSize: fonts.small, fontWeight: "600", flexShrink: 1 },
   listedBy: { color: colors.textMuted, fontSize: fonts.caption, marginTop: spacing.sm },
+  openRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    marginTop: spacing.md,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.sm,
+  },
   upcomingBox: {
     flexDirection: "row",
     gap: spacing.md,
@@ -1480,8 +2162,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   pedaName: {
-    fontSize: fonts.title,
-    fontWeight: "800",
+    fontSize: 28, fontFamily: type.serif,
     color: colors.text,
     flex: 1,
     marginRight: spacing.md,
@@ -1532,7 +2213,6 @@ const styles = StyleSheet.create({
     color: colors.accent,
     fontSize: fonts.body,
     fontWeight: "800",
-    letterSpacing: 3,
   },
   postCard: {
     width: "100%",
@@ -1573,6 +2253,7 @@ const styles = StyleSheet.create({
     maxWidth: "90%",
   },
   watchingText: { color: colors.textSecondary, fontSize: fonts.caption, fontWeight: "600" },
+  bringCard: { position: "absolute", left: spacing.lg, right: spacing.lg },
   toast: {
     position: "absolute",
     alignSelf: "center",
@@ -1594,7 +2275,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  joinNudgeTitle: { color: colors.text, fontSize: 20, fontWeight: "800", marginBottom: spacing.xs },
+  joinNudgeTitle: { color: colors.text, fontSize: 23, fontFamily: type.serif, marginBottom: spacing.xs },
   joinNudgeBody: { color: colors.textSecondary, fontSize: fonts.small, lineHeight: 20 },
   joinNudgeActions: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginTop: spacing.md },
   joinNudgeBtn: { minHeight: 44, paddingHorizontal: spacing.lg },
@@ -1728,6 +2409,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
+  steps: { paddingHorizontal: spacing.xl, paddingTop: spacing.xl, paddingBottom: 120 },
+  stepsTitle: { color: colors.text, fontFamily: type.serif, fontSize: 26, marginBottom: spacing.md },
+  stepRow: { paddingVertical: spacing.md, borderTopWidth: 1, borderTopColor: colors.border },
+  stepTitle: { color: colors.text, fontFamily: type.sansSemi, fontSize: fonts.body },
+  stepSub: { color: colors.textSecondary, fontFamily: type.sans, fontSize: fonts.small, marginTop: 3, lineHeight: 20 },
   emptyContainer: {
     alignItems: "center",
     paddingTop: 80,
@@ -1747,12 +2433,25 @@ const styles = StyleSheet.create({
     left: spacing.xl,
     right: spacing.xl,
     minHeight: 54,
-    borderRadius: radii.full,
+    borderRadius: 4,
     backgroundColor: colors.accent,
     alignItems: "center",
     justifyContent: "center",
   },
   joinBtnText: { color: colors.background, fontSize: fonts.body, fontWeight: "800" },
+  shareFab: {
+    position: "absolute",
+    bottom: spacing.xxxl + 6,
+    left: spacing.xl,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   cameraFab: {
     position: "absolute",
     bottom: spacing.xxxl,

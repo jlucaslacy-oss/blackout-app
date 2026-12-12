@@ -1,17 +1,18 @@
-import { useEffect, useState, useRef, useCallback } from "react";
+import { logFunnel } from "../../lib/funnel";
+import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import {
+  AppState,
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   Alert,
   ActivityIndicator,
   Modal,
-  TextInput,
   KeyboardAvoidingView,
   Platform,
   Linking,
 } from "react-native";
+import { Text, TextInput } from "../../components/ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MapView, { Marker, Callout, Region } from "react-native-maps";
 import * as Location from "expo-location";
@@ -21,12 +22,14 @@ import { supabase } from "../../lib/supabase";
 import { NearbyPeda } from "../../lib/types";
 import { parsePoint, distanceKm } from "../../lib/geo";
 import HeatBadge from "../../components/HeatBadge";
-import { OFFICIAL_ACCOUNT_ID, formatStart, isUpcoming } from "../../lib/hosts";
+import ClusterPin from "../../components/ClusterPin";
+import { clusterPins, samePlace, type MapCluster } from "../../lib/mapClusters";
+import { OFFICIAL_ACCOUNT_ID, formatStart, isUpcoming } from "../../lib/eventTime";
 import WorldList from "../../components/WorldList";
 import TimeLeft from "../../components/TimeLeft";
 import Button from "../../components/Button";
-import { colors, spacing, fonts, radii } from "../../components/theme";
-import { defineStrings, formatDistance, DEFAULT_COORDS } from "../../lib/i18n";
+import { colors, spacing, fonts, radii, type } from "../../components/theme";
+import { defineStrings, formatDistance, DEFAULT_COORDS, lang, locale } from "../../lib/i18n";
 import { announceParty } from "../../lib/partyAlerts";
 import { saveMyLocation } from "../../lib/location";
 import { usePlus } from "../../lib/plus";
@@ -35,20 +38,27 @@ import {
   canShowMapPrompt,
   dismissMapPrompt,
   markMapPromptShown,
+  isWelcomePending,
   markWelcomeGuideSeen,
   shouldShowWelcomeGuide,
 } from "../../lib/mapPrompt";
 import WelcomeGuide from "../../components/WelcomeGuide";
+import MemberBanner from "../../components/MemberBanner";
+import { useMembership } from "../../lib/membership";
 import AboutPhotosSheet from "../../components/AboutPhotosSheet";
 import { aboutPhotosToAsk, clearAboutPhotosAsk } from "../../lib/profilePhotos";
 import SourcePrompt from "../../components/SourcePrompt";
 import { markSignupSourceAsked, saveSignupSource, shouldAskSignupSource } from "../../lib/signupSource";
 import { askForReviewSoon } from "../../lib/review";
+import { memberCount, memberCounts as memberCounts_ } from "../../lib/shareCard";
 
-// "Near you" shows every event within the metro area (plus your own events).
+// "Near you" = every event within the metro area (plus your own events).
 // Posting and sparking still need you within 5 km of the event (lib/here.ts).
-// Everything farther lives in "Around the world".
 const NEAR_RADIUS_KM = 50;
+// The map also shows public events in other cities, so people here can see
+// Danzo is used elsewhere and join one if they want (James, Dec 6). The map
+// opens on you; those only show when you zoom out.
+const MAP_RADIUS_KM = 20040;
 // Right after onboarding the map fits every event this close to the person
 const WELCOME_AREA_KM = 25;
 
@@ -66,9 +76,10 @@ const t = defineStrings({
     joinWithCodeA11y: "Join an event with a code",
     createPartyA11y: "Create an event",
     closePartyCard: "Close event card",
-    attendees: (p) => (p.count === 1 ? "1 person" : `${p.count} people`),
+    membersGoing: (p) => `${p.n} members going`,
     enter: "Open",
     joinParty: "Join",
+    afterApproval: "Join after approval",
     emptyTitle: "Nothing near you yet",
     emptySubtitle: "Start something, or see what's happening around the world",
     emptyCta: "Start an event",
@@ -77,10 +88,10 @@ const t = defineStrings({
     codePlaceholder: "CODE",
     near: "Near you",
     world: "Around the world",
-    hostedBy: "Hosted by {name}",
     listedBy: "Listed by Danzo · Not the organizer",
+    danzoNight: "A Danzo night · Hosted by Danzo",
     starts: "Starts {when}",
-    featured: "Featured",
+    hereN: "{n} events here",
     going: "I'm going",
   },
   es: {
@@ -96,10 +107,10 @@ const t = defineStrings({
     joinWithCodeA11y: "Unirte a un evento con código",
     createPartyA11y: "Crear un evento",
     closePartyCard: "Cerrar tarjeta del evento",
-    attendees: (p) =>
-      p.count === 1 ? "1 persona" : `${p.count} personas`,
+    membersGoing: (p) => `${p.n} miembros van`,
     enter: "Entrar",
     joinParty: "Unirme",
+    afterApproval: "Únete cuando te aprueben",
     emptyTitle: "Todavía no hay nada cerca",
     emptySubtitle: "Crea algo, o mira qué está pasando en el mundo",
     emptyCta: "Crear un evento",
@@ -109,39 +120,229 @@ const t = defineStrings({
     codePlaceholder: "CÓDIGO",
     near: "Cerca de ti",
     world: "En el mundo",
-    hostedBy: "Organiza {name}",
     listedBy: "Publicado por Danzo · No somos quien lo organiza",
+    danzoNight: "Una noche de Danzo · La organiza Danzo",
     starts: "Empieza {when}",
-    featured: "Destacado",
+    hereN: "{n} eventos aquí",
     going: "Voy a ir",
+  },
+  de: {
+    oops: "Hoppla",
+    joinFailed: "Beitreten hat nicht geklappt. Versuch es noch mal.",
+    invalidCode: "Ungültiger Code, oder das Event ist schon vorbei.",
+    loadingMap: "Karte wird geladen...",
+    locationBanner: "Aktiviere deinen Standort, um zu sehen, was in deiner Nähe los ist",
+    openLocationSettings: "Standorteinstellungen öffnen",
+    settings: "Einstellungen",
+    dismissLocationBanner: "Standorthinweis schließen",
+    recenter: "Karte auf deinen Standort zentrieren",
+    joinWithCodeA11y: "Einem Event mit Code beitreten",
+    createPartyA11y: "Ein Event erstellen",
+    closePartyCard: "Eventkarte schließen",
+    membersGoing: (p) => `${p.n} ${p.n === 1 ? "Mitglied geht" : "Mitglieder gehen"} hin`,
+    enter: "Öffnen",
+    joinParty: "Beitreten",
+    afterApproval: "Beitreten nach Freigabe",
+    emptyTitle: "Noch nichts in deiner Nähe",
+    emptySubtitle: "Starte etwas, oder schau, was auf der Welt los ist",
+    emptyCta: "Event starten",
+    joinWithCode: "Mit Code beitreten",
+    joinWithCodeDesc: "Frag die Person, die das private Event veranstaltet, nach dem Einladungscode",
+    codePlaceholder: "CODE",
+    near: "In deiner Nähe",
+    world: "Auf der ganzen Welt",
+    listedBy: "Eingetragen von Danzo · Nicht der Veranstalter",
+    danzoNight: "Ein Danzo-Abend · Veranstaltet von Danzo",
+    starts: "Beginn: {when}",
+    hereN: "{n} Events hier",
+    going: "Ich gehe hin",
+  },
+  fr: {
+    oops: "Oups",
+    joinFailed: "Impossible de te faire entrer. Réessaie.",
+    invalidCode: "Code invalide, ou l'événement est déjà terminé.",
+    loadingMap: "Chargement de la carte...",
+    locationBanner: "Active ta localisation pour voir ce qui se passe près de toi",
+    openLocationSettings: "Ouvrir les réglages de localisation",
+    settings: "Réglages",
+    dismissLocationBanner: "Fermer l'avis de localisation",
+    recenter: "Centrer la carte sur ta position",
+    joinWithCodeA11y: "Rejoindre un événement avec un code",
+    createPartyA11y: "Créer un événement",
+    closePartyCard: "Fermer la fiche de l'événement",
+    membersGoing: (p) => `${p.n} ${p.n === 1 ? "membre y va" : "membres y vont"}`,
+    enter: "Ouvrir",
+    joinParty: "Rejoindre",
+    afterApproval: "Rejoindre après validation",
+    emptyTitle: "Rien près de toi pour l'instant",
+    emptySubtitle: "Lance quelque chose, ou vois ce qui se passe dans le monde",
+    emptyCta: "Créer un événement",
+    joinWithCode: "Rejoindre avec un code",
+    joinWithCodeDesc: "Demande le code d'invitation à la personne qui organise l'événement privé",
+    codePlaceholder: "CODE",
+    near: "Près de toi",
+    world: "Dans le monde",
+    listedBy: "Ajouté par Danzo · Pas l'organisateur",
+    danzoNight: "Une soirée Danzo · Organisée par Danzo",
+    starts: "Début : {when}",
+    hereN: "{n} événements ici",
+    going: "J'y vais",
+  },
+  it: {
+    oops: "Ops",
+    joinFailed: "Non siamo riusciti a farti entrare. Riprova.",
+    invalidCode: "Codice non valido, o l'evento è già finito.",
+    loadingMap: "Caricamento della mappa...",
+    locationBanner: "Attiva la posizione per vedere cosa succede vicino a te",
+    openLocationSettings: "Apri impostazioni di posizione",
+    settings: "Impostazioni",
+    dismissLocationBanner: "Chiudi avviso sulla posizione",
+    recenter: "Centra la mappa sulla tua posizione",
+    joinWithCodeA11y: "Unisciti a un evento con un codice",
+    createPartyA11y: "Crea un evento",
+    closePartyCard: "Chiudi scheda evento",
+    membersGoing: (p) => `${p.n} ${p.n === 1 ? "membro ci va" : "membri ci vanno"}`,
+    enter: "Apri",
+    joinParty: "Unisciti",
+    afterApproval: "Unisciti dopo l'approvazione",
+    emptyTitle: "Ancora niente vicino a te",
+    emptySubtitle: "Inizia qualcosa, o guarda cosa succede nel mondo",
+    emptyCta: "Crea un evento",
+    joinWithCode: "Entra con un codice",
+    joinWithCodeDesc: "Chiedi il codice d'invito a chi organizza l'evento privato",
+    codePlaceholder: "CODICE",
+    near: "Vicino a te",
+    world: "Nel mondo",
+    listedBy: "Inserito da Danzo · Non è l'organizzatore",
+    danzoNight: "Una serata Danzo · Organizzata da Danzo",
+    starts: "Inizio: {when}",
+    hereN: "{n} eventi qui",
+    going: "Ci vado",
+  },
+  pt: {
+    oops: "Ups",
+    joinFailed: "Não conseguimos pôr-te no evento. Tenta de novo.",
+    invalidCode: "Código inválido, ou o evento já terminou.",
+    loadingMap: "A carregar o mapa...",
+    locationBanner: "Ativa a localização para veres o que se passa perto de ti",
+    openLocationSettings: "Abrir definições de localização",
+    settings: "Definições",
+    dismissLocationBanner: "Fechar aviso de localização",
+    recenter: "Centrar o mapa na tua localização",
+    joinWithCodeA11y: "Entrar num evento com código",
+    createPartyA11y: "Criar um evento",
+    closePartyCard: "Fechar cartão do evento",
+    membersGoing: (p) => `${p.n} ${p.n === 1 ? "membro vai" : "membros vão"}`,
+    enter: "Abrir",
+    joinParty: "Entrar",
+    afterApproval: "Entra após aprovação",
+    emptyTitle: "Ainda não há nada perto de ti",
+    emptySubtitle: "Começa algo, ou vê o que se passa no mundo",
+    emptyCta: "Criar um evento",
+    joinWithCode: "Entrar com código",
+    joinWithCodeDesc: "Pede o código de convite a quem organiza o evento privado",
+    codePlaceholder: "CÓDIGO",
+    near: "Perto de ti",
+    world: "No mundo",
+    listedBy: "Publicado pelo Danzo · Não é o organizador",
+    danzoNight: "Uma noite Danzo · Organizada pelo Danzo",
+    starts: "Começa: {when}",
+    hereN: "{n} eventos aqui",
+    going: "Vou",
   },
 });
 
-const isFeatured = (p: NearbyPeda) =>
-  !!p.featured || (!!p.featured_until && new Date(p.featured_until).getTime() > Date.now());
 
 // "9 PM" on the marker for events that haven't started
 function shortStart(p: NearbyPeda) {
   if (!isUpcoming(p.starts_at)) return null;
-  return new Date(p.starts_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }).replace(":00", "");
+  const d = new Date(p.starts_at);
+  const loc = locale;
+  const time = d.toLocaleTimeString(loc, { hour: "numeric", minute: "2-digit" }).replace(":00", "");
+  // Another day: say which one, or it reads as tonight
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString(loc, { weekday: "short" })} ${time}`;
+}
+
+// A pin with its own drawing. On Android the map turns it into a picture, and
+// with tracksViewChanges on (the default) it redraws every pin on every frame:
+// on cheap phones the whole app lags and the blue "you are here" dot blinks
+// (James, Dec 7, on the BLU). Redraw only for a moment when the pin changes.
+function PinMarker({ redrawKey, children, ...props }: React.ComponentProps<typeof Marker> & { redrawKey: string }) {
+  const [tracks, setTracks] = useState(true);
+  useEffect(() => {
+    setTracks(true);
+    const k = setTimeout(() => setTracks(false), 600);
+    return () => clearTimeout(k);
+  }, [redrawKey]);
+  return (
+    <Marker {...props} tracksViewChanges={tracks}>
+      {children}
+    </Marker>
+  );
 }
 
 // Space reserved above the safe-area bottom inset for the tab bar.
-const TAB_BAR_ALLOWANCE = 100;
+const TAB_BAR_ALLOWANCE = 72;
 
 export default function MapScreen() {
   const router = useRouter();
   const { welcome, askReview } = useLocalSearchParams<{ welcome?: string; askReview?: string }>();
   const insets = useSafeAreaInsets();
   const mapRef = useRef<MapView>(null);
+  // What the map is showing and how big it is: pins that would touch become one
+  const [region, setRegion] = useState<Region | null>(null);
+  const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
+  // Events at the same spot: tapping their group pin lists them
+  const [placeGroup, setPlaceGroup] = useState<NearbyPeda[] | null>(null);
   const hasLoadedOnce = useRef(false);
   const [pedas, setPedas] = useState<NearbyPeda[]>([]);
+  // Paying members per event, only events with 5+ (event_member_counts)
+  const [memberCounts, setMemberCounts] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!pedas.length) return;
+    let cancelled = false;
+    memberCounts_(pedas.map((p) => p.id)).then((m) => {
+      if (!cancelled) setMemberCounts(m);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pedas]);
+  // Events hosted by Danzo itself (pedas.danzo_night); nearby_pedas doesn't return the flag
+  const [danzoNights, setDanzoNights] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!pedas.length) return;
+    let cancelled = false;
+    supabase
+      .from("pedas")
+      .select("id")
+      .eq("danzo_night", true)
+      .in("id", pedas.map((p) => p.id).slice(0, 200))
+      .then(({ data }) => {
+        if (!cancelled && data) setDanzoNights(new Set(data.map((r: { id: string }) => r.id)));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pedas]);
   const [userLocation, setUserLocation] = useState<{
     latitude: number;
     longitude: number;
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedPeda, setSelectedPeda] = useState<NearbyPeda | null>(null);
+  // Real count on the card: paying members only, shown from 5 up
+  const [members, setMembers] = useState<{ id: string; n: number | null } | null>(null);
+  useEffect(() => {
+    if (!selectedPeda) return;
+    let cancelled = false;
+    memberCount(selectedPeda.id).then((n) => {
+      if (!cancelled) setMembers({ id: selectedPeda.id, n });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPeda?.id]);
   const [joining, setJoining] = useState(false);
   const [codeModalVisible, setCodeModalVisible] = useState(false);
   const [inviteCode, setInviteCode] = useState("");
@@ -151,6 +352,7 @@ export default function MapScreen() {
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [mode, setMode] = useState<"near" | "world">("near");
   const { info: plus } = usePlus();
+  const member = useMembership();
   // Set to the user's id while they qualify for the "create an event" card
   const [promptUserId, setPromptUserId] = useState<string | null>(null);
   // Set to the new user's id while "How did you find Danzo?" is open
@@ -160,8 +362,21 @@ export default function MapScreen() {
   // How many "about you" photos to ask for, once they've joined an event
   const [aboutSlots, setAboutSlots] = useState(0);
 
+  // Ask for location once per app session; after that only check it. On
+  // Android every request opens the system permission screen for an instant,
+  // even when location is already allowed, and coming back from it counts as
+  // "app active" (listener below) -> loadMap -> request again: an endless loop
+  // that froze the app and made the blue dot blink (James, Dec 7, on the BLU)
+  const askedLocation = useRef(false);
+  async function locationStatus() {
+    const now = await Location.getForegroundPermissionsAsync();
+    if (now.status === "granted" || askedLocation.current || !now.canAskAgain) return now.status;
+    askedLocation.current = true;
+    return (await Location.requestForegroundPermissionsAsync()).status;
+  }
+
   async function getUserLocation() {
-    const { status } = await Location.requestForegroundPermissionsAsync();
+    const status = await locationStatus();
     if (status !== "granted") {
       setLocationDenied(true);
       setUserLocation(DEFAULT_COORDS);
@@ -169,9 +384,11 @@ export default function MapScreen() {
     }
     setLocationDenied(false);
     try {
-      const loc = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
+      // A slow GPS (indoors) can't keep the map on its loader
+      const loc = await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("slow_gps")), 8000)),
+      ]);
       const coords = {
         latitude: loc.coords.latitude,
         longitude: loc.coords.longitude,
@@ -196,7 +413,7 @@ export default function MapScreen() {
       supabase.rpc("nearby_pedas", {
         user_lat: lat,
         user_lng: lng,
-        radius_km: NEAR_RADIUS_KM,
+        radius_km: MAP_RADIUS_KM,
       }),
       fetchOwnActivePedas(lat, lng),
     ]);
@@ -208,7 +425,8 @@ export default function MapScreen() {
     const nearby = (data as NearbyPeda[]) || [];
     const ids = new Set(nearby.map((p) => p.id));
     const all = [...nearby, ...mine.filter((p) => !ids.has(p.id))];
-    setPedas(all);
+    // The 30 s refresh usually brings the same events: don't redraw the map for nothing
+    setPedas((prev) => (JSON.stringify(prev) === JSON.stringify(all) ? prev : all));
     return all;
   }
 
@@ -298,6 +516,12 @@ export default function MapScreen() {
   useFocusEffect(
     useCallback(() => {
       loadMap();
+      logFunnel("map_view");
+      // Back from Settings (location just allowed) or from the background
+      const sub = AppState.addEventListener("change", (s) => {
+        if (s === "active") loadMap();
+      });
+      return () => sub.remove();
     }, [])
   );
 
@@ -343,17 +567,18 @@ export default function MapScreen() {
   // After signup, one at a time: how it works, where they found us, then rating
   async function askSignupSource(id: string) {
     if (await shouldAskSignupSource(id)) setSourceUserId(id);
-    else if (askReview === "1") askForReviewSoon();
+    else if (askReview === "1") askForReviewSoon("onboarding");
   }
 
   useEffect(() => {
-    if (welcome !== "1" || loading) return;
+    if (loading || !member.loaded || !member.canParticipate) return;
     let active = true;
     const timer = setTimeout(async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         const id = session?.user?.id;
         if (!id || !active) return;
+        if (welcome !== "1" && !(await isWelcomePending(id))) return;
         if (await shouldShowWelcomeGuide(id)) {
           if (active) setWelcomeGuideUserId(id);
         } else if (active) {
@@ -365,9 +590,10 @@ export default function MapScreen() {
       active = false;
       clearTimeout(timer);
     };
-  }, [welcome, askReview, loading]);
+  }, [welcome, askReview, loading, member.loaded, member.canParticipate]);
 
   const showPrompt =
+    member.canParticipate &&
     !!promptUserId &&
     aboutSlots === 0 &&
     !loading &&
@@ -388,6 +614,7 @@ export default function MapScreen() {
   }, [userLocation]);
 
   async function joinPeda(peda: NearbyPeda) {
+    if (joining) return;
     setJoining(true);
     const {
       data: { user },
@@ -401,9 +628,11 @@ export default function MapScreen() {
       .upsert({ peda_id: peda.id, user_id: user.id });
     setJoining(false);
     if (error) {
+      logFunnel("event_join_error", peda.id, error.code || "fail");
       Alert.alert(t("oops"), t("joinFailed"));
       return;
     }
+    logFunnel("event_join", peda.id, "map");
     setSelectedPeda(null);
     announceParty(peda, "joined");
     router.push(`/peda/${peda.id}?joined=1`);
@@ -424,12 +653,60 @@ export default function MapScreen() {
     router.push(`/peda/${data}`);
   }
 
-  const initialRegion: Region = {
-    latitude: userLocation?.latitude ?? DEFAULT_COORDS.latitude,
-    longitude: userLocation?.longitude ?? DEFAULT_COORDS.longitude,
-    latitudeDelta: 0.04,
-    longitudeDelta: 0.04,
-  };
+  // Same object between renders: on Android a new initialRegion on every render
+  // reaches the native map, which settles again and reports the region again:
+  // an endless loop that froze the app and made the blue dot blink (Dec 7, BLU)
+  const initialRegion: Region = useMemo(
+    () => ({
+      latitude: userLocation?.latitude ?? DEFAULT_COORDS.latitude,
+      longitude: userLocation?.longitude ?? DEFAULT_COORDS.longitude,
+      latitudeDelta: 0.04,
+      longitudeDelta: 0.04,
+    }),
+    [userLocation?.latitude, userLocation?.longitude]
+  );
+  // Only a real move or zoom changes the grouping
+  const onRegionDone = useCallback((r: Region) => {
+    setRegion((prev) =>
+      prev &&
+      Math.abs(prev.latitude - r.latitude) < 1e-6 &&
+      Math.abs(prev.longitude - r.longitude) < 1e-6 &&
+      Math.abs(prev.latitudeDelta - r.latitudeDelta) < 1e-7 &&
+      Math.abs(prev.longitudeDelta - r.longitudeDelta) < 1e-7
+        ? prev
+        : r
+    );
+  }, []);
+
+  // Most important first: that pin stays on top of its group
+  const clusters = useMemo(() => {
+    const rank = (p: NearbyPeda) =>
+      (danzoNights.has(p.id) ? 1e6 : 0) + (myPedaIds.has(p.id) ? 1e4 : 0) +
+      (isUpcoming(p.starts_at) ? 0 : 1e3) + (memberCounts[p.id] ?? 0);
+    const sorted = [...pedas].sort((a, b) => rank(b) - rank(a));
+    return clusterPins(sorted, region ?? initialRegion, mapSize);
+  }, [pedas, region, mapSize, danzoNights, myPedaIds, memberCounts, initialRegion.latitude, initialRegion.longitude]);
+
+  const badgeProps = (peda: NearbyPeda) => ({
+    attendeeCount: memberCounts[peda.id] ?? 0,
+    kind: peda.kind,
+    emoji: peda.emoji,
+    startsLabel: shortStart(peda),
+    danzoNight: danzoNights.has(peda.id),
+  });
+
+  // Group pin: zoom in until its events come apart; same venue: list them
+  function openCluster(c: MapCluster<NearbyPeda>) {
+    setSelectedPeda(null);
+    if (samePlace(c.items)) {
+      setPlaceGroup(c.items);
+      return;
+    }
+    mapRef.current?.fitToCoordinates(
+      c.items.map((p) => ({ latitude: p.lat, longitude: p.lng })),
+      { edgePadding: { top: 180, right: 90, bottom: 260, left: 90 }, animated: true }
+    );
+  }
 
   if (loading) {
     return (
@@ -446,25 +723,43 @@ export default function MapScreen() {
         ref={mapRef}
         style={styles.map}
         initialRegion={initialRegion}
+        onRegionChangeComplete={onRegionDone}
+        onLayout={(e) => {
+          const { width, height } = e.nativeEvent.layout;
+          setMapSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
+        }}
+        onPress={(e) => {
+          if (e.nativeEvent.action !== "marker-press") setPlaceGroup(null);
+        }}
         showsUserLocation
         showsMyLocationButton={false}
         userInterfaceStyle="dark"
       >
-        {pedas.map((peda) => (
-          <Marker
-            key={peda.id}
-            coordinate={{ latitude: peda.lat, longitude: peda.lng }}
-            onPress={() => setSelectedPeda(peda)}
-          >
-            <HeatBadge
-              attendeeCount={peda.attendee_count}
-              kind={peda.kind}
-              emoji={peda.emoji}
-              featured={isFeatured(peda)}
-              startsLabel={shortStart(peda)}
-            />
-          </Marker>
-        ))}
+        {clusters.map((c) =>
+          c.items.length === 1 ? (
+            <PinMarker
+              key={c.key}
+              redrawKey={JSON.stringify(badgeProps(c.items[0]))}
+              coordinate={{ latitude: c.lat, longitude: c.lng }}
+              onPress={() => {
+                setPlaceGroup(null);
+                setSelectedPeda(c.items[0]);
+              }}
+            >
+              <HeatBadge {...badgeProps(c.items[0])} />
+            </PinMarker>
+          ) : (
+            <PinMarker
+              key={`group:${c.key}:${c.items.length}`}
+              redrawKey={String(c.items.length)}
+              coordinate={{ latitude: c.lat, longitude: c.lng }}
+              onPress={() => openCluster(c)}
+              zIndex={10}
+            >
+              <ClusterPin n={c.items.length} />
+            </PinMarker>
+          )
+        )}
       </MapView>
 
       {mode === "world" && (
@@ -534,6 +829,7 @@ export default function MapScreen() {
       </TouchableOpacity>
 
       {/* Join by code button */}
+      {member.canParticipate && (
       <TouchableOpacity
         style={[styles.codeBtn, { top: insets.top + spacing.md }]}
         accessibilityLabel={t("joinWithCodeA11y")}
@@ -542,9 +838,10 @@ export default function MapScreen() {
       >
         <Ionicons name="ticket-outline" size={22} color={colors.text} />
       </TouchableOpacity>
+      )}
 
       {/* Create peda FAB (the prompt card has its own create button) */}
-      {!showPrompt && (
+      {!showPrompt && member.canParticipate && (
         <TouchableOpacity
           style={[styles.fab, { bottom: insets.bottom + TAB_BAR_ALLOWANCE }]}
           accessibilityLabel={t("createPartyA11y")}
@@ -559,6 +856,35 @@ export default function MapScreen() {
       </>
       )}
 
+      {placeGroup && !selectedPeda && (
+        <View style={[styles.pedaCard, { bottom: insets.bottom + TAB_BAR_ALLOWANCE }]}>
+          <TouchableOpacity
+            style={styles.pedaCardClose}
+            onPress={() => setPlaceGroup(null)}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            accessibilityLabel={t("closePartyCard")}
+          >
+            <Ionicons name="close" size={20} color={colors.textMuted} />
+          </TouchableOpacity>
+          <Text style={styles.pedaName}>{t("hereN", { n: placeGroup.length })}</Text>
+          {placeGroup.map((p) => (
+            <TouchableOpacity
+              key={p.id}
+              style={styles.placeRow}
+              onPress={() => {
+                setPlaceGroup(null);
+                setSelectedPeda(p);
+              }}
+              accessibilityRole="button"
+            >
+              <HeatBadge {...badgeProps(p)} />
+              <Text style={styles.placeName} numberOfLines={1}>{p.name}</Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
       {selectedPeda && (
         <View style={[styles.pedaCard, { bottom: insets.bottom + TAB_BAR_ALLOWANCE }]}>
           <TouchableOpacity
@@ -571,35 +897,18 @@ export default function MapScreen() {
           </TouchableOpacity>
 
           <Text style={styles.pedaName}>{selectedPeda.name}</Text>
-          {selectedPeda.created_by === OFFICIAL_ACCOUNT_ID && (
+          {danzoNights.has(selectedPeda.id) ? (
+            <Text style={styles.listedBy}>{t("danzoNight")}</Text>
+          ) : selectedPeda.created_by === OFFICIAL_ACCOUNT_ID ? (
             <Text style={styles.listedBy}>{t("listedBy")}</Text>
-          )}
-          {(!!selectedPeda.host_name || isFeatured(selectedPeda)) && (
-            <View style={styles.hostRow}>
-              {!!selectedPeda.host_name && (
-                <>
-                  <Ionicons name="checkmark-circle" size={15} color={colors.text} />
-                  <Text style={styles.hostText} numberOfLines={1}>
-                    {t("hostedBy", { name: selectedPeda.host_name })}
-                  </Text>
-                </>
-              )}
-              {isFeatured(selectedPeda) && (
-                <View style={styles.featuredTag}>
-                  <Ionicons name="star" size={11} color={colors.background} />
-                  <Text style={styles.featuredText}>{t("featured")}</Text>
-                </View>
-              )}
-            </View>
-          )}
-
+          ) : null}
           <View style={styles.pedaInfo}>
-            <View style={styles.pedaInfoRow}>
-              <Ionicons name="people" size={16} color={colors.textSecondary} />
-              <Text style={styles.pedaInfoText}>
-                {t("attendees", { count: selectedPeda.attendee_count })}
-              </Text>
-            </View>
+            {members?.id === selectedPeda.id && members.n != null && (
+              <View style={styles.pedaInfoRow}>
+                <Ionicons name="people" size={16} color={colors.textSecondary} />
+                <Text style={styles.pedaInfoText}>{t("membersGoing", { n: members.n })}</Text>
+              </View>
+            )}
             <View style={styles.pedaInfoRow}>
               <Ionicons name="time" size={16} color={colors.accent} />
               {isUpcoming(selectedPeda.starts_at) ? (
@@ -624,9 +933,11 @@ export default function MapScreen() {
           <Button
             title={
               myPedaIds.has(selectedPeda.id) ? t("enter")
+              : !member.canParticipate ? t("afterApproval")
               : isUpcoming(selectedPeda.starts_at) ? t("going")
               : t("joinParty")
             }
+            disabled={!member.canParticipate && !myPedaIds.has(selectedPeda.id)}
             onPress={() => {
               if (myPedaIds.has(selectedPeda.id)) {
                 setSelectedPeda(null);
@@ -639,6 +950,8 @@ export default function MapScreen() {
           />
         </View>
       )}
+
+      {!selectedPeda && <MemberBanner bottom={insets.bottom + TAB_BAR_ALLOWANCE} />}
 
       {showPrompt && (
         <MapPrompt
@@ -671,12 +984,13 @@ export default function MapScreen() {
 
       {!!sourceUserId && (
         <SourcePrompt
+          allowCode={!member.gateEnabled}
           onAnswer={(source) => saveSignupSource(sourceUserId, source)}
           onDone={() => {
             markSignupSourceAsked(sourceUserId);
             setSourceUserId(null);
             // Apple's rating sheet waits until this question is closed
-            if (askReview === "1") askForReviewSoon();
+            if (askReview === "1") askForReviewSoon("onboarding");
           }}
         />
       )}
@@ -756,16 +1070,19 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: spacing.lg,
     flexDirection: "row",
-    backgroundColor: colors.surface,
-    borderRadius: 22,
-    padding: 3,
+    backgroundColor: colors.background,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.xs,
     height: 44,
     alignItems: "center",
   },
-  modeBtn: { height: 38, paddingHorizontal: 14, borderRadius: 19, justifyContent: "center" },
-  modeBtnOn: { backgroundColor: colors.text },
-  modeText: { color: colors.textMuted, fontSize: fonts.small, fontWeight: "700" },
-  modeTextOn: { color: colors.background },
+  // Route B: two words, the active one underlined (no pill)
+  modeBtn: { height: 42, paddingHorizontal: 10, justifyContent: "center", borderBottomWidth: 1, borderBottomColor: "transparent" },
+  modeBtnOn: { borderBottomColor: colors.text },
+  modeText: { color: colors.textMuted, fontSize: fonts.small, fontWeight: "600" },
+  modeTextOn: { color: colors.text },
   locationBanner: {
     position: "absolute",
     left: spacing.lg,
@@ -796,32 +1113,26 @@ const styles = StyleSheet.create({
   recenterBtn: {
     position: "absolute",
     right: spacing.lg,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: 4,
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
   },
   codeBtn: {
     position: "absolute",
     right: spacing.lg + 44 + spacing.sm,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: 4,
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
   },
   fab: {
     position: "absolute",
@@ -829,7 +1140,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: 4,
     justifyContent: "center",
     alignItems: "center",
     shadowColor: "#000",
@@ -843,58 +1154,59 @@ const styles = StyleSheet.create({
     left: spacing.lg,
     right: spacing.lg,
     backgroundColor: colors.background,
-    borderRadius: radii.lg,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
     padding: spacing.xl,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
   },
+  placeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  placeName: { flex: 1, color: colors.text, fontSize: fonts.body, fontWeight: "600" },
   pedaCardClose: {
     position: "absolute",
     top: spacing.md,
     right: spacing.md,
     zIndex: 1,
   },
-  hostRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: -spacing.sm, marginBottom: spacing.md },
-  hostText: { color: colors.text, fontSize: fonts.small, fontWeight: "600", flexShrink: 1 },
   listedBy: { color: colors.textMuted, fontSize: fonts.caption, marginTop: -spacing.sm, marginBottom: spacing.md },
-  featuredTag: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: colors.text,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: radii.sm,
-    marginLeft: spacing.xs,
-  },
-  featuredText: { color: colors.background, fontSize: 11, fontWeight: "800" },
   pedaName: {
-    fontSize: fonts.title,
-    fontWeight: "800",
+    fontFamily: type.serif,
+    fontSize: 26,
+    lineHeight: 30,
     color: colors.text,
     marginBottom: spacing.md,
+    paddingRight: spacing.xxl,
   },
   pedaInfo: {
-    gap: spacing.sm,
     marginBottom: spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
   },
   pedaInfoRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
   pedaInfoText: {
     color: colors.textSecondary,
+    fontFamily: type.sans,
     fontSize: fonts.small,
     flex: 1,
   },
   pedaDistance: {
     color: colors.textMuted,
+    fontFamily: type.sansMedium,
     fontSize: fonts.caption,
-    marginTop: spacing.xs,
+    marginTop: spacing.sm,
   },
   emptyOverlay: {
     position: "absolute",
@@ -904,8 +1216,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     color: colors.text,
-    fontSize: fonts.title,
-    fontWeight: "700",
+    fontSize: 28, fontFamily: type.serif,
   },
   emptySubtext: {
     color: colors.textSecondary,
@@ -941,8 +1252,7 @@ const styles = StyleSheet.create({
   },
   codeTitle: {
     color: colors.text,
-    fontSize: fonts.title,
-    fontWeight: "800",
+    fontSize: 28, fontFamily: type.serif,
     textAlign: "center",
   },
   codeDesc: {
@@ -957,7 +1267,6 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 28,
     fontWeight: "800",
-    letterSpacing: 8,
     padding: spacing.lg,
     borderRadius: radii.md,
     borderWidth: 1,

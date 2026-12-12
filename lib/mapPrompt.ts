@@ -38,6 +38,23 @@ export async function markWelcomeGuideSeen(userId: string) {
   } catch {}
 }
 
+const welcomeAskKey = (userId: string) => `danzo.welcome_guide.pending.${userId}`;
+
+// Set at signup: the guide waits until the person is approved
+export async function markWelcomePending(userId: string) {
+  try {
+    await AsyncStorage.setItem(welcomeAskKey(userId), "1");
+  } catch {}
+}
+
+export async function isWelcomePending(userId: string) {
+  try {
+    return !!(await AsyncStorage.getItem(welcomeAskKey(userId)));
+  } catch {
+    return false;
+  }
+}
+
 export async function canShowMapPrompt(userId: string): Promise<boolean> {
   try {
     const [[, done], [, shown], [, dismissed]] = await AsyncStorage.multiGet([

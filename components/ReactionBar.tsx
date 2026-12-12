@@ -1,4 +1,5 @@
-import { View, Text, StyleSheet, Pressable } from "react-native";
+import { View, StyleSheet, Pressable } from "react-native";
+import { Text } from "./ui/Text";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -104,7 +105,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: radii.full,
+    borderRadius: 4,
     borderWidth: 1,
     borderColor: "transparent",
   },

@@ -1,11 +1,11 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
 } from "react-native";
+import { Text } from "../../components/ui/Text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -27,11 +27,39 @@ import { a11y } from "../../lib/a11y";
 const t = defineStrings({
   en: {
     notFound: "This post isn't available anymore",
+    loadFailed: "Couldn't load this post",
+    retry: "Try again",
     back: "Go back",
   },
   es: {
     notFound: "Este post ya no está disponible",
+    loadFailed: "No se pudo cargar la publicación",
+    retry: "Intentar de nuevo",
     back: "Volver",
+  },
+  de: {
+    notFound: "Dieser Beitrag ist nicht mehr verfügbar",
+    loadFailed: "Dieser Beitrag konnte nicht geladen werden",
+    retry: "Nochmal versuchen",
+    back: "Zurück",
+  },
+  fr: {
+    notFound: "Cette publication n'est plus disponible",
+    loadFailed: "Impossible de charger cette publication",
+    retry: "Réessayer",
+    back: "Retour",
+  },
+  it: {
+    notFound: "Questo post non è più disponibile",
+    loadFailed: "Impossibile caricare questo post",
+    retry: "Riprova",
+    back: "Torna indietro",
+  },
+  pt: {
+    notFound: "Esta publicação já não está disponível",
+    loadFailed: "Não foi possível carregar esta publicação",
+    retry: "Tentar outra vez",
+    back: "Voltar",
   },
 });
 
@@ -50,6 +78,7 @@ export default function PostScreen() {
   const [post, setPost] = useState<Post | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [myId, setMyId] = useState<string | null>(null);
   const [commentPostId, setCommentPostId] = useState<string | null>(null);
   // Keep the counter equal to the real number of comments
@@ -63,13 +92,16 @@ export default function PostScreen() {
     } = await supabase.auth.getUser();
     if (user) setMyId(user.id);
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("posts")
       .select(`*, profiles(${PROFILE_COLUMNS}), pedas:peda_id(is_private, expires_at)`)
       .eq("id", postId)
       .eq("moderation_status", "approved")
       .maybeSingle();
 
+    // No signal isn't "deleted"
+    setLoadError(!!error);
+    if (error) return;
     if (!data) {
       setNotFound(true);
       return;
@@ -204,8 +236,18 @@ export default function PostScreen() {
         <View style={styles.center}>
           <Ionicons name="image-outline" size={48} color={colors.textDimmer} />
           <Text style={styles.notFoundTitle}>
-            {t("notFound")}
+            {loadError ? t("loadFailed") : t("notFound")}
           </Text>
+          {loadError && (
+            <Button
+              title={t("retry")}
+              onPress={() => {
+                setLoading(true);
+                fetchPost().finally(() => setLoading(false));
+              }}
+              style={styles.backBtn}
+            />
+          )}
           <Button
             title={t("back")}
             variant="outline"

@@ -1,12 +1,26 @@
 import { getLocales } from "expo-localization";
 
-export type Lang = "en" | "es";
+export type Lang = "en" | "es" | "de" | "fr" | "it" | "pt";
 
 const primary = getLocales()[0];
 
-// English is the default (US launch). Spanish only when the device is set to
-// Spanish, so existing users in Mexico keep a Spanish app.
-export const lang: Lang = primary?.languageCode === "es" ? "es" : "en";
+// English is the default (US launch). Spanish when the device is set to
+// Spanish, so existing users in Mexico keep a Spanish app. 1.0.30 (James,
+// Dec 8): German, French, Italian and Portuguese for a Europe test; any key a
+// screen hasn't translated falls back to English.
+const SUPPORTED: Lang[] = ["en", "es", "de", "fr", "it", "pt"];
+const code = (primary?.languageCode ?? "en") as Lang;
+export const lang: Lang = SUPPORTED.includes(code) ? code : "en";
+
+// Locale for dates and times
+export const locale: string = {
+  en: "en-US",
+  es: "es-MX",
+  de: "de-DE",
+  fr: "fr-FR",
+  it: "it-IT",
+  pt: primary?.regionCode === "BR" ? "pt-BR" : "pt-PT",
+}[lang];
 
 // Distances follow the device's measurement system, not the language:
 // a Spanish-speaking phone in Dallas still reads miles.
@@ -24,12 +38,17 @@ function fill(template: string, params?: Record<string, any>) {
 }
 
 // Colocated per-screen strings: English is the source of truth for the keys,
-// and Spanish must provide every one of them.
+// Spanish must provide every one of them, and the European languages fall
+// back to English for anything missing.
 export function defineStrings<T extends Record<string, Value>>(dict: {
   en: T;
   es: { [K in keyof T]: Value };
+  de?: { [K in keyof T]?: Value };
+  fr?: { [K in keyof T]?: Value };
+  it?: { [K in keyof T]?: Value };
+  pt?: { [K in keyof T]?: Value };
 }) {
-  const table = dict[lang] as Record<keyof T, Value>;
+  const table = (dict[lang] ?? dict.en) as Record<keyof T, Value>;
   return function t(key: keyof T, params?: Record<string, any>): string {
     const v = table[key] ?? dict.en[key];
     return typeof v === "function" ? v(params ?? {}) : fill(v, params);
@@ -50,7 +69,7 @@ export function formatDistance(km: number): string {
 export function timeAgo(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
   const mins = Math.floor(diff / 60000);
-  if (mins < 1) return lang === "es" ? "ahora" : "now";
+  if (mins < 1) return { en: "now", es: "ahora", de: "jetzt", fr: "maintenant", it: "ora", pt: "agora" }[lang];
   if (mins < 60) return `${mins}m`;
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs}h`;

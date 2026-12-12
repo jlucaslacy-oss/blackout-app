@@ -4,14 +4,13 @@ import {
   Modal,
   Platform,
   StyleSheet,
-  Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text, TextInput } from "./ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Button from "./Button";
-import { colors, fonts, radii, spacing } from "./theme";
+import { colors, fonts, radii, spacing, type } from "./theme";
 import { defineStrings } from "../lib/i18n";
 import { redeemInviteCode } from "../lib/inviteCode";
 import { SignupSource } from "../lib/signupSource";
@@ -51,6 +50,74 @@ const t = defineStrings({
     limit: "Demasiados intentos. Puedes omitir esto.",
     error: "No pudimos revisarlo. Inténtalo de nuevo.",
   },
+  de: {
+    title: "Wie hast du Danzo gefunden?",
+    instagram: "Instagram",
+    tiktok: "TikTok",
+    friend: "Über Freunde",
+    app_store: "Suche im App Store",
+    ad: "Eine Anzeige",
+    other: "Anderes",
+    skip: "Überspringen",
+    codeTitle: "Hast du einen Einladungscode?",
+    codeBody: "Gib den Code der Person ein, die dich eingeladen hat.",
+    codePlaceholder: "CODE",
+    apply: "Einlösen",
+    invalid: "Dieser Code funktioniert nicht.",
+    limit: "Zu viele Versuche. Du kannst das überspringen.",
+    error: "Konnte nicht geprüft werden. Versuch es nochmal.",
+  },
+  fr: {
+    title: "Comment as-tu connu Danzo ?",
+    instagram: "Instagram",
+    tiktok: "TikTok",
+    friend: "Un ami ou une amie",
+    app_store: "Recherche App Store",
+    ad: "Une pub",
+    other: "Autre",
+    skip: "Passer",
+    codeTitle: "Tu as un code d'invitation ?",
+    codeBody: "Saisis le code de la personne qui t'a invité.",
+    codePlaceholder: "CODE",
+    apply: "Valider",
+    invalid: "Ce code ne marche pas.",
+    limit: "Trop d'essais. Tu peux passer cette étape.",
+    error: "Impossible de vérifier. Réessaie.",
+  },
+  it: {
+    title: "Come hai trovato Danzo?",
+    instagram: "Instagram",
+    tiktok: "TikTok",
+    friend: "Un amico o un'amica",
+    app_store: "Ricerca su App Store",
+    ad: "Una pubblicità",
+    other: "Altro",
+    skip: "Salta",
+    codeTitle: "Hai un codice invito?",
+    codeBody: "Inserisci il codice di chi ti ha invitato.",
+    codePlaceholder: "CODICE",
+    apply: "Applica",
+    invalid: "Questo codice non funziona.",
+    limit: "Troppi tentativi. Puoi saltare questo passaggio.",
+    error: "Impossibile verificarlo. Riprova.",
+  },
+  pt: {
+    title: "Como conheceste o Danzo?",
+    instagram: "Instagram",
+    tiktok: "TikTok",
+    friend: "Um amigo ou amiga",
+    app_store: "Pesquisa na App Store",
+    ad: "Um anúncio",
+    other: "Outro",
+    skip: "Saltar",
+    codeTitle: "Tens um código de convite?",
+    codeBody: "Escreve o código de quem te convidou.",
+    codePlaceholder: "CÓDIGO",
+    apply: "Aplicar",
+    invalid: "Esse código não funciona.",
+    limit: "Demasiadas tentativas. Podes saltar isto.",
+    error: "Não foi possível verificar. Tenta outra vez.",
+  },
 });
 
 const SHUFFLED: SignupSource[] = ["instagram", "tiktok", "friend", "app_store", "ad"];
@@ -69,9 +136,11 @@ type Props = {
   onAnswer: (source: SignupSource) => void;
   // Closed, whether or not they answered
   onDone: () => void;
+  // With the membership filter on, the code is asked in the application
+  allowCode?: boolean;
 };
 
-export default function SourcePrompt({ onAnswer, onDone }: Props) {
+export default function SourcePrompt({ onAnswer, onDone, allowCode = true }: Props) {
   const insets = useSafeAreaInsets();
   const [options] = useState(optionOrder);
   const [step, setStep] = useState<"source" | "code">("source");
@@ -81,7 +150,7 @@ export default function SourcePrompt({ onAnswer, onDone }: Props) {
 
   function choose(source: SignupSource) {
     onAnswer(source);
-    if (source === "friend") setStep("code");
+    if (source === "friend" && allowCode) setStep("code");
     else onDone();
   }
 
@@ -133,13 +202,17 @@ export default function SourcePrompt({ onAnswer, onDone }: Props) {
                 ))}
               </View>
               <View style={styles.footer}>
-                <TouchableOpacity
-                  style={styles.footerBtn}
-                  onPress={() => setStep("code")}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.codeLink}>{t("codeTitle")}</Text>
-                </TouchableOpacity>
+                {allowCode ? (
+                  <TouchableOpacity
+                    style={styles.footerBtn}
+                    onPress={() => setStep("code")}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.codeLink}>{t("codeTitle")}</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View />
+                )}
                 <TouchableOpacity style={styles.footerBtn} onPress={onDone} accessibilityRole="button">
                   <Text style={styles.skipText}>{t("skip")}</Text>
                 </TouchableOpacity>
@@ -210,7 +283,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     marginBottom: spacing.xl,
   },
-  title: { color: colors.text, fontSize: fonts.title, fontWeight: "800" },
+  title: { color: colors.text, fontSize: 28, fontFamily: type.serif, },
   body: { color: colors.textSecondary, fontSize: fonts.small, lineHeight: 20, marginTop: spacing.xs },
   options: { gap: spacing.sm, marginTop: spacing.xl },
   option: {
@@ -240,7 +313,6 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 24,
     fontWeight: "800",
-    letterSpacing: 6,
     padding: spacing.lg,
     borderRadius: radii.md,
     borderWidth: 1,

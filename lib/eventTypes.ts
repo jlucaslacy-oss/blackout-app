@@ -32,6 +32,38 @@ const t = defineStrings({
     coffee: "Café / Day party",
     concert: "Concierto / Show",
   },
+  de: {
+    party: "Party",
+    bar: "Bar / Rooftop",
+    run: "Run Club",
+    sports: "Sport",
+    coffee: "Kaffee / Day Party",
+    concert: "Konzert / Show",
+  },
+  fr: {
+    party: "Soirée",
+    bar: "Bar / Rooftop",
+    run: "Run club",
+    sports: "Sport",
+    coffee: "Café / Day party",
+    concert: "Concert / Spectacle",
+  },
+  it: {
+    party: "Festa",
+    bar: "Bar / Rooftop",
+    run: "Run club",
+    sports: "Sport",
+    coffee: "Caffè / Day party",
+    concert: "Concerto / Show",
+  },
+  pt: {
+    party: "Festa",
+    bar: "Bar / Rooftop",
+    run: "Run club",
+    sports: "Desporto",
+    coffee: "Café / Day party",
+    concert: "Concerto / Espetáculo",
+  },
 });
 
 export function kindOf(value: unknown): EventKind {

@@ -1,4 +1,10 @@
-import { ScrollView, Text, StyleSheet, TouchableOpacity, View } from "react-native";
+import {
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { Text } from "../components/ui/Text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -58,15 +64,20 @@ export default function TermsScreen() {
 
         <Text style={styles.heading}>7. Account Deletion</Text>
         <Text style={styles.body}>
-          You can delete your account at any time from the app settings. All your data will be permanently deleted within 30 days.
+          You can delete your account at any time from the app settings. Your profile, photos, comments and other content will be permanently deleted within 30 days. If you joined through a friend's invite that counted, we keep a one-way code of your phone, and if you paid for Danzo+ through Apple, the record of that payment, both without your name or account, as described in our Privacy Policy.
         </Text>
 
-        <Text style={styles.heading}>8. Limitation of Liability</Text>
+        <Text style={styles.heading}>8. Danzo+ Subscription</Text>
+        <Text style={styles.body}>
+          Danzo+ is an auto-renewing subscription sold through Apple, by the week or by the month. The price for your country is shown in the app and by Apple before you pay. Payment is charged to your Apple ID. It renews automatically for the same period until you cancel, at least 24 hours before the period ends, in your Apple ID settings. Both plans include the same Danzo+. You can restore a purchase from the payment screen. Deleting your account doesn't cancel the subscription: cancel it with Apple.
+        </Text>
+
+        <Text style={styles.heading}>9. Limitation of Liability</Text>
         <Text style={styles.body}>
           Danzo is provided "as is" without warranties. We are not responsible for damages resulting from the use of the app.
         </Text>
 
-        <Text style={styles.heading}>9. Contact</Text>
+        <Text style={styles.heading}>10. Contact</Text>
         <Text style={styles.body}>
           For questions about these terms, contact jlucaslacy@gmail.com.
         </Text>

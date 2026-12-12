@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, ActivityIndicator } from "react-native";
+import {
+  View,
+  StyleSheet,
+  FlatList,
+  TouchableOpacity,
+  RefreshControl,
+  ActivityIndicator,
+} from "react-native";
+import { Text } from "./ui/Text";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -8,23 +16,50 @@ import { kindIcon, kindLabel } from "../lib/eventTypes";
 import { defineStrings } from "../lib/i18n";
 import TimeLeft from "./TimeLeft";
 import { colors, spacing, fonts, radii } from "./theme";
+import { memberCounts } from "../lib/shareCard";
 
 const t = defineStrings({
   en: {
-    people: (p) => (p.n === 1 ? "1 person" : `${p.n} people`),
+    members: (p) => `${p.n} members going`,
     photos: (p) => (p.n === 1 ? "1 photo" : `${p.n} photos`),
     emptyTitle: "Nothing live right now",
     emptyText: "When events are happening anywhere in the world, they show up here.",
     watching: "You're watching. Only people who are there can post and spark.",
-    featured: "Featured",
   },
   es: {
-    people: (p) => (p.n === 1 ? "1 persona" : `${p.n} personas`),
+    members: (p) => `${p.n} miembros van`,
     photos: (p) => (p.n === 1 ? "1 foto" : `${p.n} fotos`),
     emptyTitle: "No hay nada en vivo ahorita",
     emptyText: "Cuando haya eventos en cualquier parte del mundo, salen aquí.",
     watching: "Estás viendo. Solo quien está ahí puede subir fotos y mandar sparks.",
-    featured: "Destacado",
+  },
+  de: {
+    members: (p) => (p.n === 1 ? "1 Mitglied geht hin" : `${p.n} Mitglieder gehen hin`),
+    photos: (p) => (p.n === 1 ? "1 Foto" : `${p.n} Fotos`),
+    emptyTitle: "Gerade läuft nichts live",
+    emptyText: "Wenn irgendwo auf der Welt Events laufen, erscheinen sie hier.",
+    watching: "Du schaust zu. Nur wer dort ist, kann posten und Sparks schicken.",
+  },
+  fr: {
+    members: (p) => (p.n === 1 ? "1 membre y va" : `${p.n} membres y vont`),
+    photos: (p) => (p.n === 1 ? "1 photo" : `${p.n} photos`),
+    emptyTitle: "Rien en direct pour l'instant",
+    emptyText: "Quand des événements ont lieu n'importe où dans le monde, ils apparaissent ici.",
+    watching: "Tu regardes. Seuls ceux qui sont sur place peuvent publier et envoyer des sparks.",
+  },
+  it: {
+    members: (p) => (p.n === 1 ? "1 membro ci va" : `${p.n} membri ci vanno`),
+    photos: (p) => (p.n === 1 ? "1 foto" : `${p.n} foto`),
+    emptyTitle: "Niente dal vivo in questo momento",
+    emptyText: "Quando ci sono eventi in qualsiasi parte del mondo, compaiono qui.",
+    watching: "Stai guardando. Solo chi è lì può pubblicare e mandare spark.",
+  },
+  pt: {
+    members: (p) => (p.n === 1 ? "1 membro vai" : `${p.n} membros vão`),
+    photos: (p) => (p.n === 1 ? "1 foto" : `${p.n} fotos`),
+    emptyTitle: "Nada ao vivo neste momento",
+    emptyText: "Quando houver eventos em qualquer parte do mundo, aparecem aqui.",
+    watching: "Estás a ver. Só quem está lá pode publicar e mandar sparks.",
   },
 });
 
@@ -37,8 +72,6 @@ type WorldEvent = {
   kind: string;
   photo_count: number;
   cover_url: string | null;
-  featured?: boolean;
-  host_name?: string | null;
 };
 
 // "Around the world": the most active live public events anywhere. Tapping one
@@ -48,10 +81,15 @@ export default function WorldList({ topInset, bottomInset }: { topInset: number;
   const [events, setEvents] = useState<WorldEvent[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // Same count rule as the map: paying members only, from 5 up
+  const [members, setMembers] = useState<Record<string, number>>({});
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc("world_pedas", { max_rows: 40 });
-    if (!error && Array.isArray(data)) setEvents(data as WorldEvent[]);
+    if (!error && Array.isArray(data)) {
+      setEvents(data as WorldEvent[]);
+      setMembers(await memberCounts((data as WorldEvent[]).map((e) => e.id)));
+    }
   }, []);
 
   useEffect(() => {
@@ -92,30 +130,22 @@ export default function WorldList({ topInset, bottomInset }: { topInset: number;
             <Ionicons name={kindIcon(item.kind)} size={13} color={colors.background} />
             <Text style={styles.kindTagText}>{kindLabel(item.kind)}</Text>
           </View>
-          {item.featured && (
-            <View style={[styles.kindTag, styles.featuredTag]}>
-              <Ionicons name="star" size={12} color={colors.background} />
-              <Text style={styles.kindTagText}>{t("featured")}</Text>
-            </View>
-          )}
           <View style={styles.info}>
             <Text style={styles.name} numberOfLines={1}>
               {item.name}
             </Text>
-            {item.host_name ? (
-              <View style={styles.hostRow}>
-                <Ionicons name="checkmark-circle" size={13} color={colors.text} />
-                <Text style={styles.hostText} numberOfLines={1}>{item.host_name}</Text>
-              </View>
-            ) : null}
             {item.address ? (
               <Text style={styles.address} numberOfLines={1}>
                 {item.address}
               </Text>
             ) : null}
             <View style={styles.meta}>
-              <Text style={styles.metaText}>{t("people", { n: item.attendee_count })}</Text>
-              <Text style={styles.dot}>·</Text>
+              {members[item.id] != null && (
+                <>
+                  <Text style={styles.metaText}>{t("members", { n: members[item.id] })}</Text>
+                  <Text style={styles.dot}>·</Text>
+                </>
+              )}
               <Text style={styles.metaText}>{t("photos", { n: item.photo_count })}</Text>
               <Text style={styles.dot}>·</Text>
               <TimeLeft expiresAt={item.expires_at} />
@@ -154,9 +184,6 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   kindTagText: { color: colors.background, fontSize: 11, fontWeight: "800" },
-  featuredTag: { left: undefined, right: spacing.md },
-  hostRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 },
-  hostText: { color: colors.text, fontSize: fonts.caption, fontWeight: "600", flexShrink: 1 },
   info: { padding: spacing.md, gap: 2 },
   name: { color: colors.text, fontSize: fonts.body, fontWeight: "800" },
   address: { color: colors.textMuted, fontSize: fonts.small },

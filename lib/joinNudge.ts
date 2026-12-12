@@ -15,7 +15,7 @@ export async function decideJoinNudge(opts: {
   upcoming: boolean;
   plusActive: boolean;
 }): Promise<JoinNudge | null> {
-  const { userId, pedaId, location, upcoming, plusActive } = opts;
+  const { userId, pedaId, location, plusActive } = opts;
   try {
     if (await AsyncStorage.getItem(seenKey(userId, pedaId))) return null;
     const { count, error } = await supabase
@@ -25,9 +25,9 @@ export async function decideJoinNudge(opts: {
       .eq("peda_id", pedaId);
     if (error || (count ?? 0) > 0) return null;
 
-    const nudge: JoinNudge = upcoming
-      ? "upcoming"
-      : (await isConfirmedHere(location))
+    // Photos open from the moment the event exists (1.0.18), so before it starts
+    // the message is the same as during it: "here" or "away".
+    const nudge: JoinNudge = (await isConfirmedHere(location))
         ? "here"
         : plusActive
           ? "away_plus"

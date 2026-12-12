@@ -4,6 +4,7 @@
 // avoids repeat calls.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
+import { Platform } from "react-native";
 import { supabase } from "./supabase";
 
 const KEY = "danzo.app_open_day";
@@ -31,6 +32,8 @@ export async function logAppOpen(userId: string) {
     if (day && (await AsyncStorage.getItem(key)) === day) return;
     const { error } = await supabase.rpc("log_app_open", {
       p_app_version: Constants.expoConfig?.version ?? null,
+      // Android accounts skip the paywall while app_config android_free is on (James, Dec 7)
+      p_platform: Platform.OS === "android" || Platform.OS === "ios" ? Platform.OS : null,
     });
     if (!error && day) await AsyncStorage.setItem(key, day);
   } catch {

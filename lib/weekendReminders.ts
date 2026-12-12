@@ -17,6 +17,10 @@ type Slot = {
   screen: "map";
   en: string[];
   es: string[];
+  de?: string[];
+  fr?: string[];
+  it?: string[];
+  pt?: string[];
 };
 
 const SLOTS: Slot[] = [
@@ -24,16 +28,28 @@ const SLOTS: Slot[] = [
     weekday: 5, hour: 20, screen: "map",
     en: ["Weekend starts tonight. See what's happening", "Thursday's the new Friday. Who's out tonight?"],
     es: ["El fin empieza hoy. Mira qué está pasando", "El jueves es el nuevo viernes. ¿Quién sale hoy?"],
+    de: ["Das Wochenende fängt heute an. Schau, was los ist", "Donnerstag ist der neue Freitag. Wer ist heute unterwegs?"],
+    fr: ["Le week-end commence ce soir. Regarde ce qui se passe", "Le jeudi, c'est le nouveau vendredi. Qui sort ce soir ?"],
+    it: ["Il weekend inizia stasera. Guarda cosa succede", "Il giovedì è il nuovo venerdì. Chi esce stasera?"],
+    pt: ["O fim de semana começa hoje. Vê o que se passa", "Quinta é a nova sexta. Quem sai hoje?"],
   },
   {
     weekday: 6, hour: 21, screen: "map",
     en: ["Going out tonight? Check who's out near you", "It's Friday. Find the party"],
     es: ["¿Sales hoy? Mira quién anda cerca", "Es viernes. Mira qué hay cerca"],
+    de: ["Heute unterwegs? Schau, wer in deiner Nähe ist", "Es ist Freitag. Schau, was in der Nähe los ist"],
+    fr: ["Tu sors ce soir ? Regarde qui est dans le coin", "C'est vendredi. Regarde ce qui se passe près de toi"],
+    it: ["Esci stasera? Guarda chi c'è vicino a te", "È venerdì. Guarda cosa c'è vicino"],
+    pt: ["Vais sair hoje? Vê quem anda por perto", "É sexta. Vê o que há perto de ti"],
   },
   {
     weekday: 7, hour: 21, screen: "map",
     en: ["Saturday night. Find the party", "Big night? See what's happening near you"],
     es: ["Sábado en la noche. Mira quién salió", "¿Noche grande? Mira qué pasa cerca de ti"],
+    de: ["Samstagabend. Schau, wer unterwegs ist", "Große Nacht? Schau, was in deiner Nähe passiert"],
+    fr: ["Samedi soir. Regarde qui est sorti", "Grosse soirée ? Regarde ce qui se passe près de toi"],
+    it: ["Sabato sera. Guarda chi è uscito", "Serata importante? Guarda cosa succede vicino a te"],
+    pt: ["Sábado à noite. Vê quem saiu", "Noite grande? Vê o que se passa perto de ti"],
   },
 ];
 
@@ -66,8 +82,9 @@ async function scheduleAll() {
       identifier: `${ID_PREFIX}${slot.weekday}`,
       content: {
         title: "Danzo",
-        body: pick(lang === "es" ? slot.es : slot.en),
-        data: { screen: slot.screen },
+        body: pick(slot[lang] ?? slot.en),
+        // kind: lets the app count opens from reminders (funnel reminder_open)
+        data: { screen: slot.screen, kind: "weekend" },
         sound: "default",
       },
       trigger: {

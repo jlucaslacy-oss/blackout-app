@@ -1,5 +1,12 @@
 import { useEffect } from "react";
-import { Modal, View, Text, StyleSheet, TouchableOpacity, Pressable } from "react-native";
+import {
+  Modal,
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  Pressable,
+} from "react-native";
+import { Text } from "./ui/Text";
 import * as Haptics from "expo-haptics";
 import Animated, {
   useSharedValue,
@@ -9,7 +16,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import SparkIcon from "./SparkIcon";
-import { colors, spacing, fonts } from "./theme";
+import { colors, spacing, fonts, type } from "./theme";
 import { defineStrings } from "../lib/i18n";
 
 const t = defineStrings({
@@ -26,6 +33,34 @@ const t = defineStrings({
     many: "{n} personas te mandaron un spark hoy.",
     see: "Ver sparks",
     later: "Luego",
+  },
+  de: {
+    title: "Du hast neue Sparks",
+    one: "Jemand hat dir heute Abend einen Spark geschickt.",
+    many: "{n} Leute haben dir heute Abend einen Spark geschickt.",
+    see: "Sparks ansehen",
+    later: "Später",
+  },
+  fr: {
+    title: "Tu as de nouveaux sparks",
+    one: "Quelqu'un t'a envoyé un spark ce soir.",
+    many: "{n} personnes t'ont envoyé un spark ce soir.",
+    see: "Voir les sparks",
+    later: "Plus tard",
+  },
+  it: {
+    title: "Hai nuovi spark",
+    one: "Qualcuno ti ha mandato uno spark stasera.",
+    many: "{n} persone ti hanno mandato uno spark stasera.",
+    see: "Vedi gli spark",
+    later: "Dopo",
+  },
+  pt: {
+    title: "Tens novos sparks",
+    one: "Alguém te mandou um spark hoje.",
+    many: "{n} pessoas mandaram-te um spark hoje.",
+    see: "Ver sparks",
+    later: "Depois",
   },
 });
 
@@ -115,7 +150,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   textBlock: { alignItems: "center", width: "100%" },
-  title: { color: colors.text, fontSize: 22, fontWeight: "900", letterSpacing: -0.3, textAlign: "center" },
+  title: { color: colors.text, fontSize: 25, fontFamily: type.serif, textAlign: "center" },
   subtitle: {
     color: colors.textSecondary,
     fontSize: fonts.small,
@@ -127,7 +162,7 @@ const styles = StyleSheet.create({
   primary: {
     width: "100%",
     height: 48,
-    borderRadius: 24,
+    borderRadius: 4,
     backgroundColor: colors.text,
     alignItems: "center",
     justifyContent: "center",

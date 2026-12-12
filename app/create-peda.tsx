@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   Switch,
@@ -10,6 +9,7 @@ import {
   FlatList,
   ActivityIndicator,
 } from "react-native";
+import { Text } from "../components/ui/Text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import MapView, { Region } from "react-native-maps";
 import * as Location from "expo-location";
@@ -19,13 +19,11 @@ import { customAlphabet } from "nanoid/non-secure";
 import { supabase } from "../lib/supabase";
 import Button from "../components/Button";
 import Input from "../components/Input";
-import { colors, spacing, fonts, radii, layout } from "../components/theme";
+import { colors, spacing, fonts, radii, layout, type } from "../components/theme";
 import { defineStrings, DEFAULT_COORDS } from "../lib/i18n";
 import { announceParty } from "../lib/partyAlerts";
 import { markEventActivity } from "../lib/mapPrompt";
 import { EVENT_KINDS, EventKind, kindIcon, kindLabel } from "../lib/eventTypes";
-import DateTimePicker from "@react-native-community/datetimepicker";
-import { createSeries, fetchMyHost } from "../lib/hosts";
 
 import { goBack } from "../lib/nav";
 const t = defineStrings({
@@ -49,13 +47,6 @@ const t = defineStrings({
     inviteCode: "Invite code",
     inviteCodeHint: "Share this code with your friends",
     create: "Create event",
-    when: "When",
-    now: "Now",
-    later: "Pick a time",
-    repeat: "Every week",
-    repeatDesc: "We post it again every {day} at this time",
-    hostOnly: "Hosts can schedule ahead",
-    pastTime: "Pick a time in the future (up to 2 weeks).",
   },
   es: {
     oops: "Ups",
@@ -77,28 +68,105 @@ const t = defineStrings({
     inviteCode: "Código de invitación",
     inviteCodeHint: "Comparte este código con tus amigos",
     create: "Crear evento",
-    when: "Cuándo",
-    now: "Ahora",
-    later: "Elegir hora",
-    repeat: "Cada semana",
-    repeatDesc: "Lo publicamos otra vez cada {day} a esta hora",
-    hostOnly: "Los hosts pueden programar",
-    pastTime: "Elige una hora en el futuro (máximo 2 semanas).",
+  },
+  de: {
+    oops: "Hoppla",
+    nameRequired: "Gib deinem Event einen Namen",
+    emojiRequired: "Wähl ein Emoji für dein Event",
+    createFailed: "Das Event konnte nicht erstellt werden. Versuch es noch mal.",
+    close: "Schließen",
+    headerTitle: "Neues Event",
+    kind: "Was ist es?",
+    nameLabel: "Name des Events",
+    namePlaceholder: "z. B. Leas Geburtstag",
+    emoji: "Emoji (optional)",
+    chooseEmoji: "Wählen",
+    location: "Ort",
+    mapHint: "Verschieb die Karte, um den Pin zu setzen",
+    duration: "Dauer",
+    privateLabel: "Privates Event",
+    privateDesc: "Nur eingeladene Gäste sehen, was gepostet wird",
+    inviteCode: "Einladungscode",
+    inviteCodeHint: "Teile diesen Code mit deinen Freunden",
+    create: "Event erstellen",
+  },
+  fr: {
+    oops: "Oups",
+    nameRequired: "Donne un nom à ton événement",
+    emojiRequired: "Choisis un emoji pour ton événement",
+    createFailed: "Impossible de créer l'événement. Réessaie.",
+    close: "Fermer",
+    headerTitle: "Nouvel événement",
+    kind: "C'est quoi ?",
+    nameLabel: "Nom de l'événement",
+    namePlaceholder: "ex. Anniversaire de Léa",
+    emoji: "Emoji (facultatif)",
+    chooseEmoji: "Choisir",
+    location: "Lieu",
+    mapHint: "Déplace la carte pour placer l'épingle",
+    duration: "Durée",
+    privateLabel: "Événement privé",
+    privateDesc: "Seuls les invités peuvent voir ce qui est publié",
+    inviteCode: "Code d'invitation",
+    inviteCodeHint: "Partage ce code avec tes amis",
+    create: "Créer l'événement",
+  },
+  it: {
+    oops: "Ops",
+    nameRequired: "Dai un nome al tuo evento",
+    emojiRequired: "Scegli un'emoji per il tuo evento",
+    createFailed: "Impossibile creare l'evento. Riprova.",
+    close: "Chiudi",
+    headerTitle: "Nuovo evento",
+    kind: "Che cos'è?",
+    nameLabel: "Nome dell'evento",
+    namePlaceholder: "Es. Compleanno di Marco",
+    emoji: "Emoji (facoltativa)",
+    chooseEmoji: "Scegli",
+    location: "Luogo",
+    mapHint: "Sposta la mappa per posizionare il pin",
+    duration: "Durata",
+    privateLabel: "Evento privato",
+    privateDesc: "Solo gli invitati possono vedere cosa viene pubblicato",
+    inviteCode: "Codice d'invito",
+    inviteCodeHint: "Condividi questo codice con i tuoi amici",
+    create: "Crea evento",
+  },
+  pt: {
+    oops: "Ups",
+    nameRequired: "Dá um nome ao teu evento",
+    emojiRequired: "Escolhe um emoji para o teu evento",
+    createFailed: "Não foi possível criar o evento. Tenta de novo.",
+    close: "Fechar",
+    headerTitle: "Novo evento",
+    kind: "O que é?",
+    nameLabel: "Nome do evento",
+    namePlaceholder: "Ex.: Aniversário da Inês",
+    emoji: "Emoji (opcional)",
+    chooseEmoji: "Escolher",
+    location: "Localização",
+    mapHint: "Move o mapa para colocar o pin",
+    duration: "Duração",
+    privateLabel: "Evento privado",
+    privateDesc: "Só os convidados podem ver o que é publicado",
+    inviteCode: "Código de convite",
+    inviteCodeHint: "Partilha este código com os teus amigos",
+    create: "Criar evento",
   },
 });
 
 const generateCode = customAlphabet("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 6);
 
 const EMOJI_OPTIONS = [
-  "🎉", "🔥", "🍻", "🎶", "🪩", "💀", "👻", "🌙",
-  "🏃", "🎤", "🍾", "🥂", "🎊", "💃", "🕺", "🌮",
-  "🎸", "🏖️", "🌴", "🎯", "🪅", "🍺", "🎭", "🤙",
+  "🎉", "🔥", "🌇", "🎶", "🪩", "🎨", "🎬", "🌙",
+  "🏃", "🎤", "⚽", "🏀", "🎊", "💃", "🕺", "🌮",
+  "🎸", "🏖️", "🌴", "🎯", "☕", "🍕", "🎭", "🤙",
 ];
 
 // Used when you don't pick an emoji (never the bolt emoji: that's the spark)
 const DEFAULT_EMOJI: Record<EventKind, string> = {
   party: "🎉",
-  bar: "🍸",
+  bar: "🌙",
   run: "🏃",
   sports: "🎾",
   coffee: "☕",
@@ -124,18 +192,6 @@ export default function CreatePedaScreen() {
   const [isPrivate, setIsPrivate] = useState(false);
   const [inviteCode, setInviteCode] = useState(generateCode());
   const [loading, setLoading] = useState(false);
-  // Hosts (supabase-hosts.sql) can schedule up to 14 days ahead and repeat weekly
-  const [isHost, setIsHost] = useState(false);
-  const [later, setLater] = useState(false);
-  const [startAt, setStartAt] = useState(() => {
-    const d = new Date(Date.now() + 2 * 3600_000);
-    d.setMinutes(0, 0, 0);
-    return d;
-  });
-  const [weekly, setWeekly] = useState(false);
-  useEffect(() => {
-    fetchMyHost().then((h) => setIsHost(h?.status === "approved"));
-  }, []);
   const mapRef = useRef<MapView>(null);
   const userMovedMap = useRef(false);
   const geocodeSeq = useRef(0);
@@ -243,38 +299,8 @@ export default function CreatePedaScreen() {
       return;
     }
 
-    const scheduled = isHost && later;
-    const now = scheduled ? startAt : new Date();
-    if (scheduled && (startAt.getTime() < Date.now() - 60_000 || startAt.getTime() > Date.now() + 14 * 86_400_000)) {
-      setLoading(false);
-      Alert.alert(t("oops"), t("pastTime"));
-      return;
-    }
+    const now = new Date();
     const expiresAt = new Date(now.getTime() + durationHours * 3600_000);
-
-    // Weekly: the server creates this week's event and the next ones
-    if (scheduled && weekly && !isPrivate) {
-      const hh = String(startAt.getHours()).padStart(2, "0");
-      const mm = String(startAt.getMinutes()).padStart(2, "0");
-      const sid = await createSeries({
-        name: name.trim(),
-        kind,
-        emoji,
-        lat: pin.latitude,
-        lng: pin.longitude,
-        address: address || null,
-        weekday: startAt.getDay(),
-        startTime: `${hh}:${mm}`,
-        durationHours,
-      });
-      setLoading(false);
-      if (!sid) {
-        Alert.alert(t("oops"), t("createFailed"));
-        return;
-      }
-      router.replace("/host");
-      return;
-    }
 
     // invite_code is unique in the database: if the random code collides
     // with an existing party, draw a new one and try again.
@@ -448,57 +474,6 @@ export default function CreatePedaScreen() {
           <Text style={styles.addressText}>{address}</Text>
         ) : null}
 
-        {isHost && (
-          <>
-            <Text style={styles.sectionLabel}>{t("when")}</Text>
-            <View style={styles.durationRow}>
-              {[false, true].map((v) => (
-                <TouchableOpacity
-                  key={String(v)}
-                  style={[styles.durationChip, later === v && styles.durationChipActive]}
-                  onPress={() => setLater(v)}
-                >
-                  <Text style={[styles.durationText, later === v && styles.durationTextActive]}>
-                    {v ? t("later") : t("now")}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            {later && (
-              <>
-                <DateTimePicker
-                  value={startAt}
-                  mode="datetime"
-                  display="spinner"
-                  minuteInterval={15}
-                  minimumDate={new Date()}
-                  maximumDate={new Date(Date.now() + 14 * 86_400_000)}
-                  onChange={(_, d) => d && setStartAt(d)}
-                  textColor={colors.text}
-                  themeVariant="dark"
-                />
-                {!isPrivate && (
-                  <View style={styles.privateRow}>
-                    <View style={styles.privateInfo}>
-                      <Text style={styles.privateLabel}>{t("repeat")}</Text>
-                      <Text style={styles.privateDesc}>
-                        {t("repeatDesc", { day: startAt.toLocaleDateString(undefined, { weekday: "long" }) })}
-                      </Text>
-                    </View>
-                    <Switch
-                      value={weekly}
-                      onValueChange={setWeekly}
-                      trackColor={{ false: colors.border, true: colors.accent }}
-                      thumbColor={weekly ? colors.background : colors.text}
-                      ios_backgroundColor={colors.border}
-                    />
-                  </View>
-                )}
-              </>
-            )}
-          </>
-        )}
-
         <Text style={styles.sectionLabel}>{t("duration")}</Text>
         <View style={styles.durationRow}>
           {DURATION_OPTIONS.map((opt) => (
@@ -566,8 +541,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   headerTitle: {
-    fontSize: fonts.title,
-    fontWeight: "800",
+    fontSize: 28, fontFamily: type.serif,
     color: colors.text,
   },
   form: {
@@ -591,7 +565,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: spacing.md,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 4,
     borderWidth: 1,
     borderColor: colors.border,
   },
@@ -731,7 +705,6 @@ const styles = StyleSheet.create({
     fontSize: 32,
     fontWeight: "800",
     color: colors.accent,
-    letterSpacing: 6,
   },
   codeHint: {
     color: colors.textDim,

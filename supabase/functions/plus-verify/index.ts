@@ -108,10 +108,17 @@ Deno.serve(async (req) => {
   if (owner && owner.user_id !== user.id) return reply(409, { error: "other_account" });
 
   const { data: current } = await admin.from("plus_status").select("plus_until").eq("user_id", user.id).maybeSingle();
-  let until: string | null = new Date(tx.expiresDate).toISOString();
+  // Sandbox (App Review, TestFlight): a weekly plan renews every 3 minutes and
+  // stops after ~12 renewals, which would drop a reviewer back to the paywall
+  // mid-review. Sandbox purchases last at least 24 hours instead.
+  const SANDBOX_MIN_MS = 24 * 60 * 60 * 1000;
+  const expires = tx.environment === "Sandbox"
+    ? Math.max(tx.expiresDate, Date.now() + SANDBOX_MIN_MS)
+    : tx.expiresDate;
+  let until: string | null = new Date(expires).toISOString();
   if (tx.revocationDate) until = null;
   // An older receipt never shortens it
-  else if (current?.plus_until && new Date(current.plus_until).getTime() > tx.expiresDate) until = current.plus_until;
+  else if (current?.plus_until && new Date(current.plus_until).getTime() > expires) until = current.plus_until;
 
   const { error } = await admin.from("plus_status").upsert({
     user_id: user.id,

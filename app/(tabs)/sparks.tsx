@@ -1,20 +1,21 @@
 import { useState, useCallback, useEffect } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   SectionList,
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
 } from "react-native";
+import { Text } from "../../components/ui/Text";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useFocusEffect } from "expo-router";
 import * as Haptics from "expo-haptics";
 import Avatar from "../../components/Avatar";
 import SparkIcon from "../../components/SparkIcon";
 import MatchModal from "../../components/MatchModal";
-import { colors, spacing, fonts } from "../../components/theme";
+import { colors, spacing, fonts, type } from "../../components/theme";
+import SparksEmpty from "../../components/SparksEmpty";
 import { defineStrings } from "../../lib/i18n";
 import { useProfile } from "../../lib/ProfileContext";
 import { goToTab } from "../../lib/nav";
@@ -60,6 +61,66 @@ const t = defineStrings({
     emptyTitle: "Aún no hay sparks",
     emptyCta: "Ver quién salió",
     emptyText: "Sal, únete a un evento y mándale un spark a la foto de alguien. Cuando alguien te mande uno, aparece aquí.",
+  },
+  de: {
+    title: "Sparks",
+    newTitle: "Neu",
+    matchesTitle: "Matches",
+    onPhotoAt: "Auf deinem Foto von {party}",
+    onPhoto: "Auf deinem Foto",
+    left: "Noch {left}",
+    accept: "Annehmen",
+    hint: "Sie bleiben hier, bis sie ablaufen. Niemand erfährt, wenn du nicht antwortest.",
+    matchedAt: "Match bei {party}",
+    matched: "Match von heute",
+    emptyTitle: "Noch keine Sparks",
+    emptyCta: "Sieh, wer unterwegs ist",
+    emptyText: "Geh raus, tritt einem Event bei und schick einen Spark auf ein Foto. Wenn dir jemand einen schickt, erscheint er hier.",
+  },
+  fr: {
+    title: "Sparks",
+    newTitle: "Nouveaux",
+    matchesTitle: "Matchs",
+    onPhotoAt: "Sur ta photo de {party}",
+    onPhoto: "Sur ta photo",
+    left: "Encore {left}",
+    accept: "Accepter",
+    hint: "Ils restent ici jusqu'à expiration. Personne ne sait si tu ne réponds pas.",
+    matchedAt: "Match à {party}",
+    matched: "Match du jour",
+    emptyTitle: "Pas encore de sparks",
+    emptyCta: "Voir qui est sorti",
+    emptyText: "Sors, rejoins un événement et envoie un spark sur la photo de quelqu'un. Quand quelqu'un t'en envoie un, il apparaît ici.",
+  },
+  it: {
+    title: "Spark",
+    newTitle: "Nuovi",
+    matchesTitle: "Match",
+    onPhotoAt: "Sulla tua foto di {party}",
+    onPhoto: "Sulla tua foto",
+    left: "Ancora {left}",
+    accept: "Accetta",
+    hint: "Restano qui finché non scadono. Nessuno sa se non rispondi.",
+    matchedAt: "Match a {party}",
+    matched: "Match di oggi",
+    emptyTitle: "Ancora nessuno spark",
+    emptyCta: "Guarda chi è fuori",
+    emptyText: "Esci, unisciti a un evento e manda uno spark sulla foto di qualcuno. Quando qualcuno te ne manda uno, compare qui.",
+  },
+  pt: {
+    title: "Sparks",
+    newTitle: "Novos",
+    matchesTitle: "Matches",
+    onPhotoAt: "Na tua foto de {party}",
+    onPhoto: "Na tua foto",
+    left: "Faltam {left}",
+    accept: "Aceitar",
+    hint: "Ficam aqui até expirarem. Ninguém sabe se não respondes.",
+    matchedAt: "Match em {party}",
+    matched: "Match de hoje",
+    emptyTitle: "Ainda não há sparks",
+    emptyCta: "Vê quem saiu",
+    emptyText: "Sai, junta-te a um evento e manda um spark na foto de alguém. Quando alguém te mandar um, aparece aqui.",
   },
 });
 
@@ -124,7 +185,7 @@ export default function SparksScreen() {
     setOpening(otherId);
     const id = await startConversation(otherId);
     setOpening(null);
-    if (id) router.push(`/messages/${id}`);
+    router.push(id ? `/messages/${id}` : `/user/${otherId}`);
   }
 
   const sections = [
@@ -234,14 +295,7 @@ export default function SparksScreen() {
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />
           }
           contentContainerStyle={sections.length ? { paddingBottom: tabBarClearance } : styles.emptyList}
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <SparkIcon size={64} />
-              <Text style={styles.emptyTitle}>{t("emptyTitle")}</Text>
-              <Text style={styles.emptyText}>{t("emptyText")}</Text>
-              <Button title={t("emptyCta")} onPress={() => goToTab(router, "/(tabs)/map")} style={{ marginTop: spacing.lg, alignSelf: "stretch" }} />
-            </View>
-          }
+          ListEmptyComponent={<SparksEmpty />}
         />
       )}
 
@@ -269,7 +323,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.surface,
   },
-  topBarTitle: { color: colors.text, fontSize: fonts.title, fontWeight: "800" },
+  topBarTitle: { color: colors.text, fontSize: 28, fontFamily: type.serif, },
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
   sectionHeader: {
     paddingHorizontal: spacing.xl,
@@ -280,8 +334,6 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: fonts.caption,
     fontWeight: "700",
-    letterSpacing: 1,
-    textTransform: "uppercase",
   },
   hint: { color: colors.textDim, fontSize: fonts.caption, marginTop: 4, lineHeight: 16 },
   row: {

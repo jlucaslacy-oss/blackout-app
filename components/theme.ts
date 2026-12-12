@@ -1,18 +1,38 @@
+// Route B (marketing/brand/ui-ruta-b.md): still dark for night use, with
+// ivory instead of pure white and warm greys.
 export const colors = {
-  background: "#0A0A0A",
-  surface: "#1A1A1A",
-  surfaceLight: "#222",
-  border: "#333",
-  accent: "#FFFFFF",
-  accentDark: "#CCCCCC",
-  text: "#FFFFFF",
-  textSecondary: "#AAAAAA",
-  textMuted: "#888888",
-  textDim: "#666666",
-  textDimmer: "#444444",
-  textFade: "rgba(255,255,255,0.18)",
+  background: "#0F0F0D",
+  surface: "#1A1916",
+  surfaceLight: "#24221E",
+  border: "#33302A",
+  accent: "#F1EBDD",
+  accentDark: "#D9D2C3",
+  text: "#F1EBDD",
+  textSecondary: "#BDB7AA",
+  textMuted: "#9A9488",
+  // 18px+ or decorative only
+  textDim: "#7A756B",
+  // decorative only
+  textDimmer: "#4A463F",
+  textFade: "rgba(241,235,221,0.18)",
   error: "#ef4444",
   success: "#22c55e",
+  // Light (ivory) screens: paywall, questions, spark card
+  paper: "#F1EBDD",
+  ink: "#0F0F0D",
+  inkSecondary: "#4C4942",
+  rule: "#0F0F0D",
+} as const;
+
+// Instrument Serif for titles (never bold or all caps), Instrument Sans for
+// text and buttons. Loaded in app/_layout.tsx; set fontFamily instead of
+// fontWeight with these.
+export const type = {
+  serif: "InstrumentSerif",
+  serifItalic: "InstrumentSerif-Italic",
+  sans: "InstrumentSans",
+  sansMedium: "InstrumentSans-Medium",
+  sansSemi: "InstrumentSans-SemiBold",
 } as const;
 
 export const spacing = {

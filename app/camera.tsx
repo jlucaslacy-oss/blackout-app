@@ -1,17 +1,17 @@
+import { logFunnel } from "../lib/funnel";
 import { useState, useRef, useEffect } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   Image,
   Alert,
   ActivityIndicator,
   Linking,
-  TextInput,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
+import { Text, TextInput } from "../components/ui/Text";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
@@ -31,10 +31,13 @@ import { supabase } from "../lib/supabase";
 import Button from "../components/Button";
 import { colors, spacing, fonts } from "../components/theme";
 import { defineStrings } from "../lib/i18n";
-import { isHereNow } from "../lib/here";
+import { hereRadiusMiles, isHereNow } from "../lib/here";
 import { usePlus } from "../lib/plus";
 import { markEventActivity } from "../lib/mapPrompt";
 
+import TextPost from "../components/TextPost";
+
+const PHOTO_MAX_WIDTH = 1440;
 import { a11y } from "../lib/a11y";
 const t = defineStrings({
   en: {
@@ -50,10 +53,12 @@ const t = defineStrings({
     close: "Close",
     video: "Video",
     photo: "Photo",
+    text: "Text",
+    writeInstead: "Write a text instead",
     uploading: "Uploading...",
     captionPlaceholder: "Write a caption...",
     notHereTitle: "You're not at the event",
-    notHere: "You can post to an event when you're there (within 3 miles).",
+    notHere: "You can post to an event when you're there (within {n} miles).",
     chooseAnother: "Choose another",
     retake: "Retake",
     post: "Post",
@@ -71,22 +76,119 @@ const t = defineStrings({
     close: "Cerrar",
     video: "Video",
     photo: "Foto",
+    text: "Texto",
+    writeInstead: "Mejor escribir un texto",
     uploading: "Subiendo...",
     captionPlaceholder: "Escribe algo...",
     notHereTitle: "No estás en el evento",
-    notHere: "Puedes subir fotos a un evento cuando estés ahí (a menos de 5 km).",
+    notHere: "Puedes subir fotos a un evento cuando estés ahí (a menos de {n} millas).",
     chooseAnother: "Elegir otra",
+    retake: "Repetir",
+    post: "Publicar",
+  },
+  de: {
+    oops: "Hoppla",
+    videoTooLong: "Videos dürfen maximal 15 Sekunden lang sein",
+    error: "Hoppla",
+    fileNotFound: "Datei nicht gefunden",
+    uploadFailed: "Hochladen fehlgeschlagen",
+    permText: "Danzo braucht Zugriff auf deine Kamera",
+    allowCamera: "Kamera erlauben",
+    permHint: "Aktiviere den Kamerazugriff in den Einstellungen deines Handys",
+    openSettings: "Einstellungen öffnen",
+    close: "Schließen",
+    video: "Video",
+    photo: "Foto",
+    text: "Text",
+    writeInstead: "Lieber einen Text schreiben",
+    uploading: "Wird hochgeladen...",
+    captionPlaceholder: "Schreib eine Bildunterschrift...",
+    notHereTitle: "Du bist nicht beim Event",
+    // n arrives in miles; Europe reads km
+    notHere: (p) => `Du kannst in einem Event posten, wenn du dort bist (im Umkreis von ${Math.round(p.n * 1.609)} km).`,
+    chooseAnother: "Andere wählen",
+    retake: "Neu aufnehmen",
+    post: "Posten",
+  },
+  fr: {
+    oops: "Oups",
+    videoTooLong: "Les vidéos durent 15 secondes maximum",
+    error: "Oups",
+    fileNotFound: "Fichier introuvable",
+    uploadFailed: "Échec de l'envoi",
+    permText: "Danzo a besoin d'accéder à ton appareil photo",
+    allowCamera: "Autoriser l'appareil photo",
+    permHint: "Active l'accès à l'appareil photo dans les réglages de ton téléphone",
+    openSettings: "Ouvrir les Réglages",
+    close: "Fermer",
+    video: "Vidéo",
+    photo: "Photo",
+    text: "Texte",
+    writeInstead: "Écrire un texte plutôt",
+    uploading: "Envoi en cours...",
+    captionPlaceholder: "Écris une légende...",
+    notHereTitle: "Tu n'es pas à l'événement",
+    notHere: (p) => `Tu peux publier dans un événement quand tu y es (à moins de ${Math.round(p.n * 1.609)} km).`,
+    chooseAnother: "En choisir une autre",
+    retake: "Reprendre",
+    post: "Publier",
+  },
+  it: {
+    oops: "Ops",
+    videoTooLong: "I video possono durare al massimo 15 secondi",
+    error: "Ops",
+    fileNotFound: "File non trovato",
+    uploadFailed: "Caricamento non riuscito",
+    permText: "Danzo ha bisogno di accedere alla tua fotocamera",
+    allowCamera: "Consenti fotocamera",
+    permHint: "Attiva l'accesso alla fotocamera nelle impostazioni del telefono",
+    openSettings: "Apri Impostazioni",
+    close: "Chiudi",
+    video: "Video",
+    photo: "Foto",
+    text: "Testo",
+    writeInstead: "Scrivi un testo invece",
+    uploading: "Caricamento...",
+    captionPlaceholder: "Scrivi una didascalia...",
+    notHereTitle: "Non sei all'evento",
+    notHere: (p) => `Puoi pubblicare in un evento quando ci sei (entro ${Math.round(p.n * 1.609)} km).`,
+    chooseAnother: "Scegline un'altra",
+    retake: "Rifai",
+    post: "Pubblica",
+  },
+  pt: {
+    oops: "Ups",
+    videoTooLong: "Os vídeos podem ter no máximo 15 segundos",
+    error: "Ups",
+    fileNotFound: "Não foi possível encontrar o ficheiro",
+    uploadFailed: "Não foi possível carregar",
+    permText: "O Danzo precisa de acesso à tua câmara",
+    allowCamera: "Permitir câmara",
+    permHint: "Ativa o acesso à câmara nas definições do telemóvel",
+    openSettings: "Abrir Definições",
+    close: "Fechar",
+    video: "Vídeo",
+    photo: "Foto",
+    text: "Texto",
+    writeInstead: "Escrever um texto em vez disso",
+    uploading: "A carregar...",
+    captionPlaceholder: "Escreve uma legenda...",
+    notHereTitle: "Não estás no evento",
+    notHere: (p) => `Podes publicar num evento quando lá estiveres (a menos de ${Math.round(p.n * 1.609)} km).`,
+    chooseAnother: "Escolher outra",
     retake: "Repetir",
     post: "Publicar",
   },
 });
 
-type CameraMode = "picture" | "video";
+type CameraMode = "picture" | "video" | "text";
 
 const ICON_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
 
 export default function CameraScreen() {
-  const { pedaId } = useLocalSearchParams<{ pedaId?: string }>();
+  // open=1: James opened this event to any distance (1.0.19)
+  // start=text: "Write something" on the event's "+" (opens straight on the note)
+  const { pedaId, open, start } = useLocalSearchParams<{ pedaId?: string; open?: string; start?: string }>();
   const plus = usePlus();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -94,7 +196,7 @@ export default function CameraScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<"front" | "back">("back");
   const [flash, setFlash] = useState<"off" | "on">("off");
-  const [mode, setMode] = useState<CameraMode>("picture");
+  const [mode, setMode] = useState<CameraMode>(start === "text" && pedaId ? "text" : "picture");
   const [recording, setRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [capturedUri, setCapturedUri] = useState<string | null>(null);
@@ -130,7 +232,8 @@ export default function CameraScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       flashOpacity.value = 0.9;
       flashOpacity.value = withTiming(0, { duration: 280 });
-      const photo = await cameraRef.current.takePictureAsync({ quality: 0.8 });
+      // Full quality here: the only compression is the one before upload
+      const photo = await cameraRef.current.takePictureAsync({ quality: 1 });
       if (photo) {
         setCapturedUri(photo.uri);
         setCapturedType("photo");
@@ -171,7 +274,13 @@ export default function CameraScreen() {
           setPreviewThumb(thumb.uri);
         } catch {}
       }
+    } catch (e) {
+      console.error("[camera] recording failed:", e);
     } finally {
+      // Also when iOS stops it on its own (15 s, a call, no microphone)
+      if (timerRef.current) clearInterval(timerRef.current);
+      timerRef.current = null;
+      setRecording(false);
       capturingRef.current = false;
     }
   }
@@ -193,17 +302,25 @@ export default function CameraScreen() {
   }
 
   async function pickFromGallery() {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images", "videos"],
-      quality: 0.7,
-      videoMaxDuration: 15,
-    });
+    let result: ImagePicker.ImagePickerResult;
+    try {
+      result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images", "videos"],
+        quality: 1,
+        videoMaxDuration: 15,
+      });
+    } catch {
+      // e.g. a photo still in iCloud with no signal
+      Alert.alert(t("oops"), t("fileNotFound"));
+      return;
+    }
     if (result.canceled || !result.assets[0]) return;
     const asset = result.assets[0];
     if (asset.type === "video" && (asset.duration ?? 0) > 15500) {
       Alert.alert(t("oops"), t("videoTooLong"));
       return;
     }
+    setPreviewThumb(null);
     setCapturedUri(asset.uri);
     setCapturedType(asset.type === "video" ? "video" : "photo");
     setFromGallery(true);
@@ -217,22 +334,45 @@ export default function CameraScreen() {
     }
   }
 
+  // Set before the first await: a second tap on Post can't post twice
+  const uploadingRef = useRef(false);
   async function upload() {
-    if (!capturedUri) return;
+    if (capturedUri) await send(capturedUri, capturedType, caption);
+  }
 
-    // Party photos can only be posted from the party (within 5 km),
-    // except with Danzo+ (post from anywhere)
-    if (pedaId && !plus.info.active && !(await isHereNow(pedaId))) {
-      Alert.alert(t("notHereTitle"), t("notHere"));
+  // A text goes up as a picture (components/TextPost)
+  async function uploadText(uri: string) {
+    if (uri) await send(uri, "photo", "");
+    else Alert.alert(t("error"), t("uploadFailed"));
+  }
+
+  async function send(uri: string, kind: "photo" | "video", note: string) {
+    if (uploadingRef.current) return;
+    uploadingRef.current = true;
+    setUploading(true);
+    logFunnel("post_start", pedaId, mode === "text" ? "text" : kind);
+    try {
+      const ok = await uploadNow(uri, kind, note);
+      logFunnel(ok ? "post_done" : "post_error", pedaId, mode === "text" ? "text" : kind);
+    } finally {
+      uploadingRef.current = false;
+      setUploading(false);
+    }
+  }
+
+  async function uploadNow(capturedUri: string, capturedType: "photo" | "video", caption: string): Promise<boolean | void> {
+    // Event photos can only be posted from the event (lib/here.ts radius). Only people
+    // who paid before this rule changed keep it until their period ends.
+    if (pedaId && open !== "1" && !plus.info.anywhere && !(await isHereNow(pedaId))) {
+      Alert.alert(t("notHereTitle"), t("notHere", { n: hereRadiusMiles() }));
       return;
     }
-    setUploading(true);
     try {
       const {
         data: { user },
       } = await supabase.auth.getUser();
       if (!user) {
-        setUploading(false);
+        Alert.alert(t("error"), t("uploadFailed"));
         return;
       }
 
@@ -240,7 +380,7 @@ export default function CameraScreen() {
         data: { session },
       } = await supabase.auth.getSession();
       if (!session) {
-        setUploading(false);
+        Alert.alert(t("error"), t("uploadFailed"));
         return;
       }
 
@@ -255,10 +395,13 @@ export default function CameraScreen() {
 
       let uploadUri = capturedUri;
       if (capturedType === "photo") {
+        // Phones show photos about 1,200–1,320 px wide: 1440 keeps them sharp.
+        // Never upscale (text posts and small gallery photos stay as they are)
+        const w = await new Promise<number>((res) => Image.getSize(capturedUri, (iw) => res(iw), () => res(0)));
         const compressed = await manipulateAsync(
           capturedUri,
-          [{ resize: { width: 1080 } }],
-          { compress: 0.7, format: SaveFormat.JPEG }
+          !w || w > PHOTO_MAX_WIDTH ? [{ resize: { width: PHOTO_MAX_WIDTH } }] : [],
+          { compress: 0.88, format: SaveFormat.JPEG }
         );
         uploadUri = compressed.uri;
       }
@@ -369,11 +512,49 @@ export default function CameraScreen() {
       } else {
         router.replace("/(tabs)/feed");
       }
+      return true;
     } catch (e: any) {
       console.error("[upload] error:", e);
       setUploading(false);
       Alert.alert(t("error"), e.message || t("uploadFailed"));
     }
+  }
+
+  // Photo · Video. A written note is its own choice on the event's "+"
+  const modeRow = (
+    <View style={styles.modeRow}>
+      <TouchableOpacity
+        onPress={() => switchMode("picture")}
+        disabled={recording || uploading}
+        hitSlop={ICON_HIT_SLOP}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: mode === "picture" }}
+      >
+        <Text style={[styles.modeText, mode === "picture" && styles.modeTextActive]}>{t("photo")}</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        onPress={() => switchMode("video")}
+        disabled={recording || uploading}
+        hitSlop={ICON_HIT_SLOP}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: mode === "video" }}
+      >
+        <Text style={[styles.modeText, mode === "video" && styles.modeTextActive]}>{t("video")}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  if (mode === "text" && pedaId) {
+    return (
+      <TextPost
+        busy={uploading}
+        onClose={() => {
+          if (router.canGoBack()) router.back();
+          else router.replace("/(tabs)/feed");
+        }}
+        onPost={uploadText}
+      />
+    );
   }
 
   if (!permission?.granted) {
@@ -409,6 +590,11 @@ export default function CameraScreen() {
             />
           </>
         )}
+        {pedaId ? (
+          <TouchableOpacity onPress={() => switchMode("text")} hitSlop={ICON_HIT_SLOP} style={{ marginTop: spacing.lg }} accessibilityRole="button">
+            <Text style={styles.permHint}>{t("writeInstead")}</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
     );
   }
@@ -507,7 +693,10 @@ export default function CameraScreen() {
         ref={cameraRef}
         style={styles.camera}
         facing={facing}
-        mode={mode}
+        mode={mode === "video" ? "video" : "picture"}
+        // Without this iOS shoots photos from the video stream (1440×1080,
+        // soft and noisy). "Photo" uses the real photo camera (James, Dec 6)
+        pictureSize="Photo"
         flash={flash}
       />
 
@@ -561,37 +750,7 @@ export default function CameraScreen() {
       <View
         style={[styles.controls, { paddingBottom: insets.bottom + spacing.xl }]}
       >
-        {/* Mode toggle */}
-        <View style={styles.modeRow}>
-          <TouchableOpacity
-            onPress={() => switchMode("picture")}
-            disabled={recording}
-            hitSlop={ICON_HIT_SLOP}
-          >
-            <Text
-              style={[
-                styles.modeText,
-                mode === "picture" && styles.modeTextActive,
-              ]}
-            >
-              {t("photo")}
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => switchMode("video")}
-            disabled={recording}
-            hitSlop={ICON_HIT_SLOP}
-          >
-            <Text
-              style={[
-                styles.modeText,
-                mode === "video" && styles.modeTextActive,
-              ]}
-            >
-              {t("video")}
-            </Text>
-          </TouchableOpacity>
-        </View>
+        {modeRow}
 
         <View style={styles.captureRow}>
           {/* Gallery */}
@@ -824,6 +983,13 @@ const styles = StyleSheet.create({
     left: spacing.lg,
     zIndex: 5,
     padding: spacing.sm,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    // Visible over bright photos too
+    backgroundColor: "rgba(15,15,13,0.55)",
   },
   previewBottom: {
     position: "absolute",

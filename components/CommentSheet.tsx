@@ -1,11 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   Modal,
   FlatList,
-  TextInput,
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
@@ -14,12 +12,13 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from "react-native";
+import { Text, TextInput } from "./ui/Text";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { supabase } from "../lib/supabase";
-import { PROFILE_COLUMNS } from "../lib/profilePrivacy";
+import { PROFILE_COLUMNS, myHiddenPeople } from "../lib/profilePrivacy";
 import { Comment, Profile } from "../lib/types";
 import { notify } from "../lib/notifications";
 import Avatar from "./Avatar";
@@ -70,6 +69,90 @@ const t = defineStrings({
     loadFailed: "No se pudieron cargar los comentarios",
     tapRetry: "Toca para reintentar",
     deleteFailed: "No se pudo borrar el comentario. Intenta de nuevo.",
+  },
+  de: {
+    comment: "Kommentar",
+    delete: "Löschen",
+    report: "Melden",
+    cancel: "Abbrechen",
+    reportTitle: "Kommentar melden",
+    reportWhy: "Warum meldest du das?",
+    inappropriate: "Unangemessen",
+    spam: "Spam",
+    error: "Hoppla",
+    reportFailed: "Die Meldung konnte nicht gesendet werden. Versuch es noch mal.",
+    thanks: "Danke",
+    reportSent: "Deine Meldung wurde gesendet",
+    title: "Kommentare",
+    empty: "Noch keine Kommentare",
+    sendFailed: "Senden fehlgeschlagen. Versuch es noch mal",
+    placeholder: "Kommentar hinzufügen...",
+    loadFailed: "Kommentare konnten nicht geladen werden",
+    tapRetry: "Tippen zum Wiederholen",
+    deleteFailed: "Der Kommentar konnte nicht gelöscht werden. Versuch es noch mal.",
+  },
+  fr: {
+    comment: "Commentaire",
+    delete: "Supprimer",
+    report: "Signaler",
+    cancel: "Annuler",
+    reportTitle: "Signaler le commentaire",
+    reportWhy: "Pourquoi le signales-tu ?",
+    inappropriate: "Inapproprié",
+    spam: "Spam",
+    error: "Oups",
+    reportFailed: "Impossible d'envoyer le signalement. Réessaie.",
+    thanks: "Merci",
+    reportSent: "Ton signalement a été envoyé",
+    title: "Commentaires",
+    empty: "Aucun commentaire pour l'instant",
+    sendFailed: "Envoi impossible. Réessaie",
+    placeholder: "Ajoute un commentaire...",
+    loadFailed: "Impossible de charger les commentaires",
+    tapRetry: "Touche pour réessayer",
+    deleteFailed: "Impossible de supprimer le commentaire. Réessaie.",
+  },
+  it: {
+    comment: "Commento",
+    delete: "Elimina",
+    report: "Segnala",
+    cancel: "Annulla",
+    reportTitle: "Segnala commento",
+    reportWhy: "Perché lo segnali?",
+    inappropriate: "Inappropriato",
+    spam: "Spam",
+    error: "Ops",
+    reportFailed: "Impossibile inviare la segnalazione. Riprova.",
+    thanks: "Grazie",
+    reportSent: "La tua segnalazione è stata inviata",
+    title: "Commenti",
+    empty: "Ancora nessun commento",
+    sendFailed: "Invio non riuscito. Riprova",
+    placeholder: "Aggiungi un commento...",
+    loadFailed: "Impossibile caricare i commenti",
+    tapRetry: "Tocca per riprovare",
+    deleteFailed: "Impossibile eliminare il commento. Riprova.",
+  },
+  pt: {
+    comment: "Comentário",
+    delete: "Apagar",
+    report: "Denunciar",
+    cancel: "Cancelar",
+    reportTitle: "Denunciar comentário",
+    reportWhy: "Porque queres denunciar isto?",
+    inappropriate: "Inapropriado",
+    spam: "Spam",
+    error: "Ups",
+    reportFailed: "Não foi possível enviar a denúncia. Tenta de novo.",
+    thanks: "Obrigado",
+    reportSent: "A tua denúncia foi enviada",
+    title: "Comentários",
+    empty: "Ainda não há comentários",
+    sendFailed: "Não foi possível enviar. Tenta de novo",
+    placeholder: "Escreve um comentário...",
+    loadFailed: "Não foi possível carregar os comentários",
+    tapRetry: "Toca para tentar de novo",
+    deleteFailed: "Não foi possível apagar o comentário. Tenta de novo.",
   },
 });
 
@@ -152,7 +235,9 @@ export default function CommentSheet({
       return;
     }
     setLoadError(false);
-    setComments(data as Comment[]);
+    const me = (await supabase.auth.getSession()).data.session?.user.id;
+    const blocked = new Set<string>(me ? await myHiddenPeople(me, false) : []);
+    setComments((data as Comment[]).filter((c) => !blocked.has(c.user_id)));
     onCountChange?.(postId, data.length);
   }, [postId, onCountChange]);
 
@@ -285,12 +370,24 @@ export default function CommentSheet({
 
   async function reportComment(commentId: string, reason = "inappropriate") {
     if (!userId) return;
-    const { error } = await supabase.from("reports").insert({
+    let { error } = await supabase.from("reports").insert({
       reporter_id: userId,
       target_type: "comment",
       target_id: commentId,
       reason,
     });
+    // The server only took posts, events and people until the Nov 28 fix: report
+    // the person and say which comment
+    const author = comments.find((c) => c.id === commentId)?.user_id;
+    if (error?.code === "23514" && author) {
+      ({ error } = await supabase.from("reports").insert({
+        reporter_id: userId,
+        target_type: "user",
+        target_id: author,
+        reason,
+        description: `Reported comment ${commentId}`,
+      }));
+    }
     if (error) {
       Alert.alert(t("error"), t("reportFailed"));
       return;

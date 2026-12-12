@@ -53,3 +53,6 @@ marketing/agent/
 
 # Licensed tracks (Meta Sound Collection): not for redistribution
 marketing/music/
+
+# Firebase Android config (not secret, but keep it out of the public repo)
+google-services.json

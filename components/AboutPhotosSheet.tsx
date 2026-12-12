@@ -4,16 +4,16 @@ import {
   Alert,
   Modal,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text } from "./ui/Text";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Button from "./Button";
-import { colors, fonts, radii, spacing } from "./theme";
+import { colors, fonts, radii, spacing, type } from "./theme";
 import { defineStrings } from "../lib/i18n";
 import { uploadAboutPhoto } from "../lib/profilePhotos";
 
@@ -39,6 +39,50 @@ const t = defineStrings({
     uploading: "Subiendo tus fotos... {n}/{total}",
     oops: "Ups",
     failed: "No pudimos subir tu foto. Inténtalo de nuevo.",
+  },
+  de: {
+    title: "Zeig mehr von dir",
+    body: "Füge bis zu {n} Fotos hinzu: deine Hobbys, deine Leute, Orte, die du liebst. Sie erscheinen in deinem Profil.",
+    save: "Zu meinem Profil hinzufügen",
+    notNow: "Nicht jetzt",
+    add: "Foto hinzufügen",
+    remove: "Foto entfernen",
+    uploading: "Deine Fotos werden hochgeladen... {n}/{total}",
+    oops: "Hoppla",
+    failed: "Dein Foto konnte nicht hochgeladen werden. Versuch es nochmal.",
+  },
+  fr: {
+    title: "Montre-toi un peu plus",
+    body: "Ajoute jusqu'à {n} photos : tes hobbies, tes proches, les lieux que tu aimes. Elles apparaissent sur ton profil.",
+    save: "Ajouter à mon profil",
+    notNow: "Pas maintenant",
+    add: "Ajouter une photo",
+    remove: "Retirer la photo",
+    uploading: "Envoi de tes photos... {n}/{total}",
+    oops: "Oups",
+    failed: "Impossible d'envoyer ta photo. Réessaie.",
+  },
+  it: {
+    title: "Mostra di più di te",
+    body: "Aggiungi fino a {n} foto: i tuoi hobby, la tua gente, i posti che ami. Appaiono sul tuo profilo.",
+    save: "Aggiungi al mio profilo",
+    notNow: "Non ora",
+    add: "Aggiungi foto",
+    remove: "Rimuovi foto",
+    uploading: "Caricamento delle tue foto... {n}/{total}",
+    oops: "Ops",
+    failed: "Impossibile caricare la tua foto. Riprova.",
+  },
+  pt: {
+    title: "Mostra mais de ti",
+    body: "Adiciona até {n} fotos: os teus hobbies, a tua malta, os sítios de que gostas. Aparecem no teu perfil.",
+    save: "Adicionar ao meu perfil",
+    notNow: "Agora não",
+    add: "Adicionar foto",
+    remove: "Remover foto",
+    uploading: "A carregar as tuas fotos... {n}/{total}",
+    oops: "Ups",
+    failed: "Não foi possível carregar a tua foto. Tenta outra vez.",
   },
 });
 
@@ -176,7 +220,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     marginBottom: spacing.xl,
   },
-  title: { color: colors.text, fontSize: fonts.title, fontWeight: "800" },
+  title: { color: colors.text, fontSize: 28, fontFamily: type.serif, },
   body: { color: colors.textSecondary, fontSize: fonts.small, lineHeight: 20, marginTop: spacing.xs },
   row: { flexDirection: "row", gap: spacing.sm, marginVertical: spacing.xl },
   slot: {

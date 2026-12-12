@@ -20,12 +20,23 @@ export async function myBlockedUsers(myId: string): Promise<string[]> {
   return (mine?.blocked_users as string[] | null) ?? [];
 }
 
-export async function setBlocked(myId: string, target: string, blocked: boolean) {
+// Everyone who should stay out of my lists (James Dec 9): people I blocked,
+// people who blocked me and, with declines, people who said no to my follow
+// request (follow_declines). Falls back to my own blocks on an older backend.
+export async function myHiddenPeople(myId: string, declines = true): Promise<string[]> {
+  const { data, error } = await supabase.rpc("people_hidden_from_me", { p_declines: declines });
+  if (!error) return (data as string[] | null) ?? [];
+  return myBlockedUsers(myId);
+}
+
+// false = it was not saved (no signal): never tell someone they blocked a person when they didn't
+export async function setBlocked(myId: string, target: string, blocked: boolean): Promise<boolean> {
   const { error } = await supabase.rpc(blocked ? "block_user" : "unblock_user", { target });
-  if (!error) return;
+  if (!error) return true;
   const current = (await myBlockedUsers(myId)).filter((x) => x !== target);
-  await supabase
+  const { error: e2 } = await supabase
     .from("profiles")
     .update({ blocked_users: blocked ? [...current, target] : current })
     .eq("id", myId);
+  return !e2;
 }

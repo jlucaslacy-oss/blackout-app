@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react";
-import { Text, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
+import { Text } from "./ui/Text";
 import { colors, fonts } from "./theme";
 import { defineStrings } from "../lib/i18n";
 
 const t = defineStrings({
   en: { ended: "Ended", left: "{x} left" },
   es: { ended: "Terminada", left: "Quedan {x}" },
+  de: { ended: "Beendet", left: "Noch {x}" },
+  fr: { ended: "Terminé", left: "Encore {x}" },
+  it: { ended: "Terminato", left: "Ancora {x}" },
+  pt: { ended: "Terminado", left: "Faltam {x}" },
 });
 
 interface Props {

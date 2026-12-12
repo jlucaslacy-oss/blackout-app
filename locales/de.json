@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Danzo nutzt deine Kamera, um Fotos und Videos bei Events aufzunehmen und ein Selfie für deine Mitgliedschaftsanfrage zu machen",
+    "NSMicrophoneUsageDescription": "Danzo nutzt dein Mikrofon, um Videos mit Ton aufzunehmen",
+    "NSLocationWhenInUseUsageDescription": "Danzo nutzt deinen Standort, um dir Events in deiner Nähe zu zeigen",
+    "NSPhotoLibraryUsageDescription": "Danzo braucht Zugriff auf deine Fotos, um sie hochzuladen und dein Profilbild festzulegen",
+    "NSContactsUsageDescription": "Danzo sendet die Telefonnummern deiner Kontakte an seinen Server, um herauszufinden, welche deiner Freunde schon in der App sind. Sie werden nur dafür verwendet und nicht gespeichert."
+  }
+}

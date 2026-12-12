@@ -1,16 +1,16 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import {
+  AppState,
   View,
-  Text,
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  TextInput,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
   Alert,
 } from "react-native";
+import { Text, TextInput } from "../../components/ui/Text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
@@ -21,8 +21,8 @@ import { askForReviewSoon } from "../../lib/review";
 import { setBlocked } from "../../lib/profilePrivacy";
 import { Profile } from "../../lib/types";
 import Avatar from "../../components/Avatar";
-import { colors, spacing, fonts, layout } from "../../components/theme";
-import { defineStrings, lang } from "../../lib/i18n";
+import { colors, spacing, fonts, layout, type } from "../../components/theme";
+import { defineStrings, lang, locale } from "../../lib/i18n";
 import { notify, sendPushNotification } from "../../lib/notifications";
 import {
   Conversation,
@@ -65,6 +65,7 @@ const t = defineStrings({
     thanks: "Thanks",
     reportSent: "We'll review it within 24 hours.",
     reportFailed: "Couldn't send the report. Try again.",
+    blockFailed: "Couldn't block them. Try again.",
     blockConfirm: "Block {name}? They won't be able to see your profile or message you.",
     error: "Error",
     today: "Today",
@@ -98,10 +99,147 @@ const t = defineStrings({
     thanks: "Gracias",
     reportSent: "Lo revisaremos en menos de 24 horas.",
     reportFailed: "No se pudo enviar el reporte. Intenta de nuevo.",
+    blockFailed: "No se pudo bloquear. Intenta de nuevo.",
     blockConfirm: "¿Bloquear a {name}? No podrá ver tu perfil ni escribirte.",
     error: "Error",
     today: "Hoy",
     yesterday: "Ayer",
+  },
+  de: {
+    placeholder: "Nachricht",
+    send: "Senden",
+    locked: "Dieser Chat ist geschlossen. Sparks halten 24 Stunden: folgt euch gegenseitig, um weiterzuschreiben.",
+    loadFailed: "Dieser Chat konnte nicht geladen werden.",
+    notSent: "Nicht gesendet · Tippen zum Wiederholen",
+    matchedAt: "Noch {left} · Match bei {party}",
+    matched: "Noch {left} · Match",
+    mutual: "Ihr folgt euch gegenseitig",
+    emptyMatchAt: "Ihr habt ein Match bei {party}.",
+    emptyMatch: "Ihr habt ein Match.",
+    emptyHint: "Sag Hallo, solange ihr beide unterwegs seid 👋",
+    emptyMutual: "Sag Hallo 👋",
+    follow: "Folgen",
+    requested: "Angefragt",
+    viewProfile: "Profil ansehen",
+    unmatch: "Match auflösen",
+    unmatchConfirm: "Match mit {name} auflösen? Der Chat wird geschlossen und ihr seht eure Fotos nicht mehr.",
+    report: "Melden",
+    block: "Blockieren",
+    cancel: "Abbrechen",
+    reportWhy: "Warum meldest du diese Person?",
+    harassment: "Belästigung",
+    inappropriate: "Unangemessen",
+    spam: "Spam",
+    thanks: "Danke",
+    reportSent: "Wir prüfen es innerhalb von 24 Stunden.",
+    reportFailed: "Die Meldung konnte nicht gesendet werden. Versuch es noch mal.",
+    blockFailed: "Blockieren hat nicht geklappt. Versuch es noch mal.",
+    blockConfirm: "{name} blockieren? Die Person kann dann dein Profil nicht mehr sehen und dir nicht schreiben.",
+    error: "Fehler",
+    today: "Heute",
+    yesterday: "Gestern",
+  },
+  fr: {
+    placeholder: "Message",
+    send: "Envoyer",
+    locked: "Ce chat est fermé. Les sparks durent 24 heures : suivez-vous pour continuer à discuter.",
+    loadFailed: "Impossible de charger ce chat.",
+    notSent: "Non envoyé · Touche pour réessayer",
+    matchedAt: "Encore {left} · Match à {party}",
+    matched: "Encore {left} · Match",
+    mutual: "Vous vous suivez",
+    emptyMatchAt: "Vous avez matché à {party}.",
+    emptyMatch: "Vous avez matché.",
+    emptyHint: "Dis bonjour tant que vous êtes sortis tous les deux 👋",
+    emptyMutual: "Dis bonjour 👋",
+    follow: "Suivre",
+    requested: "Demandé",
+    viewProfile: "Voir le profil",
+    unmatch: "Annuler le match",
+    unmatchConfirm: "Annuler le match avec {name} ? Le chat se ferme et vous ne verrez plus vos photos.",
+    report: "Signaler",
+    block: "Bloquer",
+    cancel: "Annuler",
+    reportWhy: "Pourquoi signales-tu cette personne ?",
+    harassment: "Harcèlement",
+    inappropriate: "Inapproprié",
+    spam: "Spam",
+    thanks: "Merci",
+    reportSent: "Nous l'examinerons sous 24 heures.",
+    reportFailed: "Impossible d'envoyer le signalement. Réessaie.",
+    blockFailed: "Impossible de bloquer. Réessaie.",
+    blockConfirm: "Bloquer {name} ? Cette personne ne pourra plus voir ton profil ni t'écrire.",
+    error: "Erreur",
+    today: "Aujourd'hui",
+    yesterday: "Hier",
+  },
+  it: {
+    placeholder: "Messaggio",
+    send: "Invia",
+    locked: "Questa chat è chiusa. Gli spark durano 24 ore: seguitevi a vicenda per continuare a parlare.",
+    loadFailed: "Impossibile caricare questa chat.",
+    notSent: "Non inviato · Tocca per riprovare",
+    matchedAt: "Ancora {left} · Match a {party}",
+    matched: "Ancora {left} · Match",
+    mutual: "Vi seguite a vicenda",
+    emptyMatchAt: "Avete fatto match a {party}.",
+    emptyMatch: "Avete fatto match.",
+    emptyHint: "Saluta mentre siete entrambi fuori 👋",
+    emptyMutual: "Saluta 👋",
+    follow: "Segui",
+    requested: "Richiesto",
+    viewProfile: "Vedi profilo",
+    unmatch: "Annulla match",
+    unmatchConfirm: "Annullare il match con {name}? La chat si chiude e non vedrete più le vostre foto.",
+    report: "Segnala",
+    block: "Blocca",
+    cancel: "Annulla",
+    reportWhy: "Perché segnali questa persona?",
+    harassment: "Molestie",
+    inappropriate: "Inappropriato",
+    spam: "Spam",
+    thanks: "Grazie",
+    reportSent: "Lo esamineremo entro 24 ore.",
+    reportFailed: "Impossibile inviare la segnalazione. Riprova.",
+    blockFailed: "Impossibile bloccare. Riprova.",
+    blockConfirm: "Bloccare {name}? Non potrà più vedere il tuo profilo né scriverti.",
+    error: "Errore",
+    today: "Oggi",
+    yesterday: "Ieri",
+  },
+  pt: {
+    placeholder: "Mensagem",
+    send: "Enviar",
+    locked: "Este chat está fechado. Os sparks duram 24 horas: sigam-se um ao outro para continuar a falar.",
+    loadFailed: "Não foi possível carregar este chat.",
+    notSent: "Não enviada · Toca para tentar de novo",
+    matchedAt: "Faltam {left} · Match em {party}",
+    matched: "Faltam {left} · Match",
+    mutual: "Seguem-se um ao outro",
+    emptyMatchAt: "Fizeram match em {party}.",
+    emptyMatch: "Fizeram match.",
+    emptyHint: "Diz olá enquanto estão os dois fora 👋",
+    emptyMutual: "Diz olá 👋",
+    follow: "Seguir",
+    requested: "Pedido",
+    viewProfile: "Ver perfil",
+    unmatch: "Desfazer match",
+    unmatchConfirm: "Desfazer o match com {name}? O chat fecha e deixam de ver as fotos um do outro.",
+    report: "Denunciar",
+    block: "Bloquear",
+    cancel: "Cancelar",
+    reportWhy: "Porque estás a denunciar esta pessoa?",
+    harassment: "Assédio",
+    inappropriate: "Inapropriado",
+    spam: "Spam",
+    thanks: "Obrigado",
+    reportSent: "Vamos analisar em menos de 24 horas.",
+    reportFailed: "Não foi possível enviar a denúncia. Tenta de novo.",
+    blockFailed: "Não foi possível bloquear. Tenta de novo.",
+    blockConfirm: "Bloquear {name}? Não vai poder ver o teu perfil nem enviar-te mensagens.",
+    error: "Erro",
+    today: "Hoje",
+    yesterday: "Ontem",
   },
 });
 
@@ -115,7 +253,7 @@ type Mini = Pick<Profile, "id" | "username" | "avatar_url">;
 function timeLabel(iso: string) {
   const d = new Date(iso);
   const now = new Date();
-  const time = d.toLocaleTimeString(lang === "es" ? "es-MX" : "en-US", {
+  const time = d.toLocaleTimeString(locale, {
     hour: "numeric",
     minute: "2-digit",
   });
@@ -124,7 +262,7 @@ function timeLabel(iso: string) {
   );
   if (days === 0) return `${t("today")} ${time}`;
   if (days === 1) return `${t("yesterday")} ${time}`;
-  const day = d.toLocaleDateString(lang === "es" ? "es-MX" : "en-US", {
+  const day = d.toLocaleDateString(locale, {
     weekday: days < 7 ? "long" : undefined,
     month: days < 7 ? undefined : "short",
     day: days < 7 ? undefined : "numeric",
@@ -139,6 +277,8 @@ export default function ChatScreen() {
   const [myName, setMyName] = useState("");
   const [other, setOther] = useState<Mini | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const messagesRef = useRef<Message[]>([]);
+  messagesRef.current = messages;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [allowed, setAllowed] = useState(true);
@@ -161,7 +301,10 @@ export default function ChatScreen() {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user || !id) return;
+    if (!user || !id) {
+      setLoadError(true);
+      return;
+    }
     setMe(user.id);
     const { data: convo, error } = await supabase
       .from("conversations")
@@ -169,7 +312,7 @@ export default function ChatScreen() {
       .eq("id", id)
       .single();
     if (error || !convo) {
-      setLoadError(true);
+      setLoadError(messagesRef.current.length === 0);
       return;
     }
     const otherId = otherUserId(convo as Conversation, user.id);
@@ -193,7 +336,10 @@ export default function ChatScreen() {
     const list = (profiles ?? []) as Mini[];
     setOther(list.find((p) => p.id === otherId) ?? { id: otherId, username: "", avatar_url: null });
     setMyName(list.find((p) => p.id === user.id)?.username ?? "");
-    setMessages((msgs ?? []) as Message[]);
+    // Keep what's still sending or failed
+    if (msgs) {
+      setMessages((prev) => [...prev.filter((m) => m.pending || m.failed), ...(msgs as Message[])]);
+    }
     setAllowed(ok);
     setMatched(!!state?.matched);
     setMatchParty(state?.matched_at_party ?? null);
@@ -209,7 +355,21 @@ export default function ChatScreen() {
 
   useEffect(() => {
     load().finally(() => setLoading(false));
+    // Messages that arrived while the app was in the background
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") load();
+    });
+    return () => sub.remove();
   }, [load]);
+
+  // The match ran out with the chat open: lock the box now, not after a failed send
+  useEffect(() => {
+    if (!matchUntil) return;
+    const ms = new Date(matchUntil).getTime() - Date.now();
+    if (ms <= 0 || ms > 3 * 86_400_000) return;
+    const timer = setTimeout(load, ms + 1500);
+    return () => clearTimeout(timer);
+  }, [matchUntil, load]);
 
   useFocusEffect(
     useCallback(() => {
@@ -307,7 +467,7 @@ export default function ChatScreen() {
     }
     if (!error) {
       notify(other.id, "follow_request");
-      askForReviewSoon();
+      askForReviewSoon("chat");
     }
   }
 
@@ -372,7 +532,10 @@ export default function ChatScreen() {
 
   async function blockUser() {
     if (!me || !other) return;
-    await setBlocked(me, other.id, true);
+    if (!(await setBlocked(me, other.id, true))) {
+      Alert.alert(t("error"), t("blockFailed"));
+      return;
+    }
     await supabase.from("follows").delete().eq("follower_id", me).eq("following_id", other.id);
     await supabase.from("follows").delete().eq("follower_id", other.id).eq("following_id", me);
     if (matched) await unmatch(other.id);
@@ -569,7 +732,7 @@ const styles = StyleSheet.create({
   followPill: {
     paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: 4,
     borderWidth: 1,
     borderColor: colors.border,
   },
@@ -596,12 +759,12 @@ const styles = StyleSheet.create({
   rowTheirs: { justifyContent: "flex-start" },
   bubble: {
     maxWidth: "76%",
-    borderRadius: 20,
+    borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 9,
   },
   bubbleMine: { backgroundColor: colors.text },
-  bubbleTheirs: { backgroundColor: "#1C1C1E" },
+  bubbleTheirs: { backgroundColor: colors.surface },
   bubblePending: { opacity: 0.5 },
   bubbleFailed: { opacity: 0.6 },
   textMine: { color: colors.background, fontSize: fonts.body, lineHeight: 21 },
@@ -632,7 +795,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  emptyName: { color: colors.text, fontSize: 22, fontWeight: "800", marginTop: spacing.lg },
+  emptyName: { color: colors.text, fontSize: 25, fontFamily: type.serif, marginTop: spacing.lg },
   emptyLine: { color: colors.textSecondary, fontSize: fonts.small, marginTop: 6, textAlign: "center" },
   emptyHint: { color: colors.textDim, fontSize: fonts.small, marginTop: 4, textAlign: "center" },
   inputBar: {

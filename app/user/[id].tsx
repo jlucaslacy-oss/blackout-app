@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   FlatList,
   TouchableOpacity,
@@ -12,6 +11,7 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from "react-native";
+import { Text } from "../../components/ui/Text";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -41,20 +41,16 @@ import Avatar from "../../components/Avatar";
 import Button from "../../components/Button";
 import CommentSheet from "../../components/CommentSheet";
 import PinchZoom from "../../components/PinchZoom";
-import { colors, spacing, fonts, radii } from "../../components/theme";
+import { colors, spacing, fonts, radii, type } from "../../components/theme";
 import { defineStrings } from "../../lib/i18n";
 import { goToTab, goBack } from "../../lib/nav";
 import { startConversation } from "../../lib/messages";
 import { FEATURES } from "../../lib/features";
 import { sparkState } from "../../lib/sparks";
-import { PublicHost, UpcomingEvent, categoryIcon, categoryLabel, formatStart, hostFor, hostUpcoming } from "../../lib/hosts";
 
 import { a11y } from "../../lib/a11y";
 import { VerifiedBadge } from "../../components/VerifiedBadge";
-const ht = defineStrings({
-  en: { upcoming: "Events", going: (p) => (p.n === 1 ? "1 going" : `${p.n} going`), live: "Live now" },
-  es: { upcoming: "Eventos", going: (p) => (p.n === 1 ? "1 va" : `${p.n} van`), live: "En vivo" },
-});
+import AnswersCard from "../../components/AnswersCard";
 
 const t = defineStrings({
   en: {
@@ -151,6 +147,194 @@ const t = defineStrings({
     comment: "Comentar",
     noOneYet: "Aún no hay nadie",
   },
+  de: {
+    viewComments: (p) => (p.n === 1 ? "1 Kommentar ansehen" : `Alle ${p.n} Kommentare ansehen`),
+    error: "Hoppla",
+    requestFailed: "Anfrage konnte nicht gesendet werden. Versuch es nochmal.",
+    genericFailed: "Das hat nicht geklappt. Versuch es nochmal.",
+    blocked: "Blockiert",
+    youBlocked: "Du hast {username} blockiert",
+    unblocked: "Entsperrt",
+    youUnblocked: "Du hast {username} entsperrt",
+    reportUser: "Nutzer melden",
+    message: "Nachricht",
+    noPosts: "Noch keine Posts",
+    cantMessageTitle: "Nachricht nicht möglich",
+    cantMessage: "Ihr könnt euch schreiben, solange ihr euch gegenseitig folgt.",
+    reportWhy: "Warum meldest du diese Person?",
+    reasonInappropriate: "Unangemessene Inhalte",
+    reasonSpam: "Spam",
+    reasonHarassment: "Belästigung",
+    reasonUnderage: "Minderjährig",
+    cancel: "Abbrechen",
+    thanks: "Danke",
+    reportReceived: "Deine Meldung wurde gesendet",
+    user: "Nutzer",
+    unblock: "Entsperren",
+    report: "Melden",
+    block: "Blockieren",
+    blockUser: "Nutzer blockieren",
+    blockConfirm: "{username} blockieren? Die Person kann dein Profil dann nicht mehr sehen und dich nicht kontaktieren.",
+    followers: "Follower",
+    following: "Folge ich",
+    unblockConfirm: "{username} entsperren?",
+    unfollow: "Nicht mehr folgen",
+    unfollowConfirm: "{username} nicht mehr folgen?",
+    requested: "Angefragt",
+    cancelRequest: "Anfrage zurückziehen",
+    cancelRequestConfirm: "Deine Follow-Anfrage zurückziehen?",
+    no: "Nein",
+    yesCancel: "Ja, zurückziehen",
+    follow: "Folgen",
+    posts: "Posts",
+    userBlocked: "Nutzer blockiert",
+    blockedSubtext: "Du kannst die Inhalte dieses Nutzers nicht sehen",
+    privateAccount: "Privates Konto",
+    privateSubtext: "Folge der Person, um ihre Posts zu sehen",
+    comment: "Kommentieren",
+    noOneYet: "Noch niemand hier",
+  },
+  fr: {
+    viewComments: (p) => (p.n === 1 ? "Voir 1 commentaire" : `Voir les ${p.n} commentaires`),
+    error: "Oups",
+    requestFailed: "Impossible d'envoyer la demande. Réessaie.",
+    genericFailed: "Impossible de faire ça. Réessaie.",
+    blocked: "Bloqué",
+    youBlocked: "Tu as bloqué {username}",
+    unblocked: "Débloqué",
+    youUnblocked: "Tu as débloqué {username}",
+    reportUser: "Signaler l'utilisateur",
+    message: "Message",
+    noPosts: "Aucun post pour l'instant",
+    cantMessageTitle: "Message impossible",
+    cantMessage: "Vous pouvez vous écrire tant que vous vous suivez mutuellement.",
+    reportWhy: "Pourquoi signales-tu cette personne ?",
+    reasonInappropriate: "Contenu inapproprié",
+    reasonSpam: "Spam",
+    reasonHarassment: "Harcèlement",
+    reasonUnderage: "Mineur",
+    cancel: "Annuler",
+    thanks: "Merci",
+    reportReceived: "Ton signalement a été envoyé",
+    user: "Utilisateur",
+    unblock: "Débloquer",
+    report: "Signaler",
+    block: "Bloquer",
+    blockUser: "Bloquer l'utilisateur",
+    blockConfirm: "Bloquer {username} ? Cette personne ne pourra plus voir ton profil ni te contacter.",
+    followers: "Abonnés",
+    following: "Abonnements",
+    unblockConfirm: "Débloquer {username} ?",
+    unfollow: "Ne plus suivre",
+    unfollowConfirm: "Ne plus suivre {username} ?",
+    requested: "Demandé",
+    cancelRequest: "Annuler la demande",
+    cancelRequestConfirm: "Annuler ta demande d'abonnement ?",
+    no: "Non",
+    yesCancel: "Oui, annuler",
+    follow: "Suivre",
+    posts: "Posts",
+    userBlocked: "Utilisateur bloqué",
+    blockedSubtext: "Tu ne peux pas voir le contenu de cet utilisateur",
+    privateAccount: "Compte privé",
+    privateSubtext: "Suis cette personne pour voir ses posts",
+    comment: "Commenter",
+    noOneYet: "Personne pour l'instant",
+  },
+  it: {
+    viewComments: (p) => (p.n === 1 ? "Vedi 1 commento" : `Vedi tutti i ${p.n} commenti`),
+    error: "Ops",
+    requestFailed: "Impossibile inviare la richiesta. Riprova.",
+    genericFailed: "Non è stato possibile. Riprova.",
+    blocked: "Bloccato",
+    youBlocked: "Hai bloccato {username}",
+    unblocked: "Sbloccato",
+    youUnblocked: "Hai sbloccato {username}",
+    reportUser: "Segnala utente",
+    message: "Messaggio",
+    noPosts: "Ancora nessun post",
+    cantMessageTitle: "Impossibile scrivere",
+    cantMessage: "Potete scrivervi finché vi seguite a vicenda.",
+    reportWhy: "Perché vuoi segnalare questa persona?",
+    reasonInappropriate: "Contenuto inappropriato",
+    reasonSpam: "Spam",
+    reasonHarassment: "Molestie",
+    reasonUnderage: "Minorenne",
+    cancel: "Annulla",
+    thanks: "Grazie",
+    reportReceived: "La tua segnalazione è stata inviata",
+    user: "Utente",
+    unblock: "Sblocca",
+    report: "Segnala",
+    block: "Blocca",
+    blockUser: "Blocca utente",
+    blockConfirm: "Bloccare {username}? Non potrà più vedere il tuo profilo né contattarti.",
+    followers: "Follower",
+    following: "Seguiti",
+    unblockConfirm: "Sbloccare {username}?",
+    unfollow: "Non seguire più",
+    unfollowConfirm: "Non seguire più {username}?",
+    requested: "Richiesta inviata",
+    cancelRequest: "Annulla richiesta",
+    cancelRequestConfirm: "Annullare la tua richiesta di follow?",
+    no: "No",
+    yesCancel: "Sì, annulla",
+    follow: "Segui",
+    posts: "Post",
+    userBlocked: "Utente bloccato",
+    blockedSubtext: "Non puoi vedere i contenuti di questo utente",
+    privateAccount: "Account privato",
+    privateSubtext: "Segui questa persona per vedere i suoi post",
+    comment: "Commenta",
+    noOneYet: "Ancora nessuno qui",
+  },
+  pt: {
+    viewComments: (p) => (p.n === 1 ? "Ver 1 comentário" : `Ver os ${p.n} comentários`),
+    error: "Ups",
+    requestFailed: "Não foi possível enviar o pedido. Tenta outra vez.",
+    genericFailed: "Não foi possível. Tenta outra vez.",
+    blocked: "Bloqueado",
+    youBlocked: "Bloqueaste {username}",
+    unblocked: "Desbloqueado",
+    youUnblocked: "Desbloqueaste {username}",
+    reportUser: "Denunciar utilizador",
+    message: "Mensagem",
+    noPosts: "Ainda não há posts",
+    cantMessageTitle: "Não é possível enviar",
+    cantMessage: "Podem escrever-se enquanto se seguirem um ao outro.",
+    reportWhy: "Porque queres denunciar esta pessoa?",
+    reasonInappropriate: "Conteúdo impróprio",
+    reasonSpam: "Spam",
+    reasonHarassment: "Assédio",
+    reasonUnderage: "Menor de idade",
+    cancel: "Cancelar",
+    thanks: "Obrigado",
+    reportReceived: "A tua denúncia foi enviada",
+    user: "Utilizador",
+    unblock: "Desbloquear",
+    report: "Denunciar",
+    block: "Bloquear",
+    blockUser: "Bloquear utilizador",
+    blockConfirm: "Bloquear {username}? Não vai poder ver o teu perfil nem contactar-te.",
+    followers: "Seguidores",
+    following: "A seguir",
+    unblockConfirm: "Desbloquear {username}?",
+    unfollow: "Deixar de seguir",
+    unfollowConfirm: "Deixar de seguir {username}?",
+    requested: "Pedido enviado",
+    cancelRequest: "Cancelar pedido",
+    cancelRequestConfirm: "Cancelar o teu pedido para seguir?",
+    no: "Não",
+    yesCancel: "Sim, cancelar",
+    follow: "Seguir",
+    posts: "Posts",
+    userBlocked: "Utilizador bloqueado",
+    blockedSubtext: "Não podes ver o conteúdo deste utilizador",
+    privateAccount: "Conta privada",
+    privateSubtext: "Segue esta pessoa para veres os posts dela",
+    comment: "Comentar",
+    noOneYet: "Ainda não há ninguém",
+  },
 });
 
 const GRID_GAP = 1;
@@ -188,15 +372,6 @@ export default function UserProfileScreen() {
   const gridSize = (winW - GRID_GAP * (gridCols - 1)) / gridCols;
   const pagerRef = useRef<FlatList<Post>>(null);
   const { id: targetUserId } = useLocalSearchParams<{ id: string }>();
-  const [host, setHost] = useState<PublicHost | null>(null);
-  const [hostEvents, setHostEvents] = useState<UpcomingEvent[]>([]);
-  useEffect(() => {
-    if (!targetUserId) return;
-    hostFor(targetUserId).then((h) => {
-      setHost(h);
-      if (h) hostUpcoming(targetUserId).then(setHostEvents);
-    });
-  }, [targetUserId]);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -414,7 +589,7 @@ export default function UserProfileScreen() {
       );
     }
     notify(targetUserId, "follow_request");
-    askForReviewSoon();
+    askForReviewSoon("follow");
   }
 
   async function unfollow() {
@@ -449,7 +624,10 @@ export default function UserProfileScreen() {
   async function blockUser() {
     if (!myId) return;
     if ((await myBlockedUsers(myId)).includes(targetUserId)) return;
-    await setBlocked(myId, targetUserId, true);
+    if (!(await setBlocked(myId, targetUserId, true))) {
+      Alert.alert(t("error"), t("genericFailed"));
+      return;
+    }
 
     if (followStatus === "accepted" || followStatus === "pending") {
       await supabase
@@ -471,7 +649,10 @@ export default function UserProfileScreen() {
 
   async function unblockUser() {
     if (!myId) return;
-    await setBlocked(myId, targetUserId, false);
+    if (!(await setBlocked(myId, targetUserId, false))) {
+      Alert.alert(t("error"), t("genericFailed"));
+      return;
+    }
 
     setIsBlocked(false);
     Alert.alert(t("unblocked"), t("youUnblocked", { username: profile?.username }));
@@ -747,42 +928,15 @@ export default function UserProfileScreen() {
       </View>
 
       <View style={styles.infoSection}>
-        {/* Hosts show their venue name; people already have their
-            username in the top bar */}
-        {host && (
-          <View style={styles.nameRow}>
-            <Text style={styles.username}>{host.name}</Text>
-            <VerifiedBadge size={20} />
-          </View>
-        )}
-        {host && (
-          <View style={styles.hostMetaRow}>
-            <Ionicons name={categoryIcon(host.category)} size={13} color={colors.textSecondary} />
-            <Text style={styles.hostMeta}>
-              {categoryLabel(host.category)} · @{profile?.username}
-            </Text>
-          </View>
-        )}
-        {profile?.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
-        {host && hostEvents.length > 0 && (
-          <View style={styles.hostEvents}>
-            <Text style={styles.hostEventsTitle}>{ht("upcoming")}</Text>
-            {hostEvents.slice(0, 5).map((e) => {
-              const live = new Date(e.starts_at).getTime() <= Date.now();
-              return (
-                <TouchableOpacity key={e.id} style={styles.hostEvent} onPress={() => router.push(`/peda/${e.id}`)} activeOpacity={0.8}>
-                  <Text style={styles.hostEventEmoji}>{e.emoji}</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.hostEventName} numberOfLines={1}>{e.name}</Text>
-                    <Text style={styles.hostEventWhen}>
-                      {live ? ht("live") : formatStart(e.starts_at)} · {ht("going", { n: e.attendee_count })}
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+        {/* Answers replace the bio */}
+        {!targetUserId ? (
+          profile?.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null
+        ) : (
+          <AnswersCard
+            userId={targetUserId}
+            myId={myId}
+            fallback={profile?.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
+          />
         )}
         {myId !== targetUserId && (
           <View style={styles.actionRow}>
@@ -836,7 +990,7 @@ export default function UserProfileScreen() {
         </TouchableOpacity>
         <Text style={styles.topBarTitle} numberOfLines={1}>
           {profile?.username ?? ""}
-          {!host && profile?.verified_at ? <>{" "}<VerifiedBadge size={15} /></> : null}
+          {profile?.verified_at ? <>{" "}<VerifiedBadge size={15} /></> : null}
         </Text>
         {!initialLoading && myId !== targetUserId ? (
           <TouchableOpacity onPress={showOptions} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel={a11y("more")}>
@@ -1116,8 +1270,9 @@ const styles = StyleSheet.create({
   },
   topBarTitle: {
     color: colors.text,
-    fontSize: fonts.body,
-    fontWeight: "700",
+    fontFamily: type.serif,
+    fontSize: 26,
+    flexShrink: 1,
   },
   profileHeader: {
     flexDirection: "row",
@@ -1135,8 +1290,7 @@ const styles = StyleSheet.create({
   stat: { alignItems: "center" },
   statNumber: {
     color: colors.text,
-    fontSize: 20,
-    fontWeight: "800",
+    fontSize: 23, fontFamily: type.serif,
   },
   statLabel: {
     color: colors.textMuted,
@@ -1149,31 +1303,10 @@ const styles = StyleSheet.create({
   },
   username: {
     color: colors.text,
-    fontSize: fonts.title,
-    fontWeight: "700",
+    fontFamily: type.serif,
+    fontSize: 30,
   },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  hostMetaRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
-  hostMeta: { color: colors.textSecondary, fontSize: fonts.small },
-  hostEvents: { marginTop: spacing.lg, gap: spacing.sm, alignSelf: "stretch" },
-  hostEventsTitle: {
-    color: colors.textMuted,
-    fontSize: fonts.caption,
-    fontWeight: "700",
-    letterSpacing: 1,
-    textTransform: "uppercase",
-  },
-  hostEvent: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surface,
-  },
-  hostEventEmoji: { fontSize: 22 },
-  hostEventName: { color: colors.text, fontSize: fonts.small, fontWeight: "700" },
-  hostEventWhen: { color: colors.textMuted, fontSize: fonts.caption, marginTop: 2 },
   bio: {
     color: colors.textSecondary,
     fontSize: fonts.small,

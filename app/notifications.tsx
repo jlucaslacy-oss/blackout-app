@@ -1,18 +1,19 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   FlatList,
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
 } from "react-native";
+import { Text } from "../components/ui/Text";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter, useFocusEffect } from "expo-router";
 import { supabase } from "../lib/supabase";
+import { myBlockedUsers } from "../lib/profilePrivacy";
 import { Profile } from "../lib/types";
 import Avatar from "../components/Avatar";
 import { colors, spacing, fonts, radii } from "../components/theme";
@@ -67,6 +68,94 @@ const t = defineStrings({
     findPeopleSub: "Busca y sigue a gente",
     emptyTitle: "Aún no hay notificaciones",
     emptySubtext: "Cuando alguien interactúe contigo, lo verás aquí",
+  },
+  de: {
+    activity: "Aktivität",
+    someone: "Jemand",
+    followRequest: "möchte dir folgen",
+    followAccepted: "hat deine Anfrage angenommen",
+    like: "gefällt dein Beitrag",
+    commentWithText: 'hat kommentiert: "{text}"',
+    comment: "hat deinen Beitrag kommentiert",
+    spark: "hat dir einen Spark geschickt",
+    sparkOnPhoto: "Auf deinem Foto",
+    sparkLeft: "Noch {left} zum Antworten",
+    sparkView: "Ansehen",
+    sparkMatch: "und du habt ein Match",
+    sparkMatchSub: "Sag heute Abend Hallo",
+    sparkSayHi: "Hallo sagen",
+    requests: "Folgeanfragen",
+    requestsSub: "{n} warten",
+    findPeople: "Leute finden",
+    findPeopleSub: "Leute suchen und folgen",
+    emptyTitle: "Noch keine Aktivität",
+    emptySubtext: "Wenn jemand mit dir interagiert, siehst du es hier",
+  },
+  fr: {
+    activity: "Activité",
+    someone: "Quelqu'un",
+    followRequest: "veut te suivre",
+    followAccepted: "a accepté ta demande",
+    like: "a aimé ta publication",
+    commentWithText: "a commenté : « {text} »",
+    comment: "a commenté ta publication",
+    spark: "t'a envoyé un spark",
+    sparkOnPhoto: "Sur ta photo",
+    sparkLeft: "Encore {left} pour répondre",
+    sparkView: "Voir",
+    sparkMatch: "et toi, vous avez matché",
+    sparkMatchSub: "Dis bonjour ce soir",
+    sparkSayHi: "Dire bonjour",
+    requests: "Demandes d'abonnement",
+    requestsSub: "{n} en attente",
+    findPeople: "Trouver des personnes",
+    findPeopleSub: "Recherche et suis des personnes",
+    emptyTitle: "Aucune activité pour l'instant",
+    emptySubtext: "Quand quelqu'un interagit avec toi, tu le verras ici",
+  },
+  it: {
+    activity: "Attività",
+    someone: "Qualcuno",
+    followRequest: "vuole seguirti",
+    followAccepted: "ha accettato la tua richiesta",
+    like: "ha messo mi piace al tuo post",
+    commentWithText: 'ha commentato: "{text}"',
+    comment: "ha commentato il tuo post",
+    spark: "ti ha mandato uno spark",
+    sparkOnPhoto: "Sulla tua foto",
+    sparkLeft: "Ancora {left} per rispondere",
+    sparkView: "Vedi",
+    sparkMatch: "e tu avete fatto match",
+    sparkMatchSub: "Saluta stasera",
+    sparkSayHi: "Saluta",
+    requests: "Richieste di follow",
+    requestsSub: "{n} in attesa",
+    findPeople: "Trova persone",
+    findPeopleSub: "Cerca e segui persone",
+    emptyTitle: "Ancora nessuna attività",
+    emptySubtext: "Quando qualcuno interagisce con te, lo vedrai qui",
+  },
+  pt: {
+    activity: "Atividade",
+    someone: "Alguém",
+    followRequest: "quer seguir-te",
+    followAccepted: "aceitou o teu pedido",
+    like: "gostou da tua publicação",
+    commentWithText: 'comentou: "{text}"',
+    comment: "comentou a tua publicação",
+    spark: "enviou-te um spark",
+    sparkOnPhoto: "Na tua foto",
+    sparkLeft: "Faltam {left} para responder",
+    sparkView: "Ver",
+    sparkMatch: "e tu fizeram match",
+    sparkMatchSub: "Diz olá esta noite",
+    sparkSayHi: "Dizer olá",
+    requests: "Pedidos para seguir",
+    requestsSub: "{n} à espera",
+    findPeople: "Encontrar pessoas",
+    findPeopleSub: "Procura e segue pessoas",
+    emptyTitle: "Ainda não há atividade",
+    emptySubtext: "Quando alguém interagir contigo, vais ver aqui",
   },
 });
 
@@ -182,7 +271,8 @@ export default function NotificationsScreen() {
     setRequests(reqCount ?? 0);
 
     if (data) {
-      const items = data as Notification[];
+      const blocked = new Set<string>(await myBlockedUsers(user.id));
+      const items = (data as Notification[]).filter((n) => !blocked.has(n.actor_id));
       for (const n of items) {
         if (!n.read) unreadIdsRef.current.add(n.id);
       }
@@ -245,7 +335,8 @@ export default function NotificationsScreen() {
       else router.push(`/user/${n.actor_id}`);
     } else if (n.type === "spark_match") {
       startConversation(n.actor_id).then((cid) => {
-        if (cid) router.push(`/messages/${cid}`);
+        // Match over: their profile instead of nothing
+        router.push(cid ? `/messages/${cid}` : `/user/${n.actor_id}`);
       });
     } else if (n.type === "follow_request") {
       router.push("/follow-requests");
