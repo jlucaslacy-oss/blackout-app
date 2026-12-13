@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>You're invited · Danzo</title>
+  <meta name="description" content="An event on Danzo. See who's out, then go.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Danzo">
+  <meta property="og:title" content="You're invited to an event on Danzo.">
+  <meta property="og:description" content="Tap to see the plan.">
+  <meta property="og:image" content="https://jlucaslacy-oss.github.io/blackout-app/r/og-v3.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#F1EBDD">
+  <meta name="robots" content="noindex">
+  <style>
+    @font-face { font-family: "Instrument Serif"; src: url("serif.ttf") format("truetype"); font-display: swap; }
+    :root { --paper: #F1EBDD; --ink: #0F0F0D; --ink2: #4C4942; }
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { background: var(--paper); color: var(--ink); }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      padding: max(16px, env(safe-area-inset-top)) 0 max(28px, env(safe-area-inset-bottom));
+    }
+    a { color: inherit; text-decoration: none; }
+    .wrap { max-width: 440px; margin: 0 auto; padding: 0 22px; }
+    .mast { display: flex; align-items: center; justify-content: space-between; padding: 6px 0 14px; border-bottom: 1px solid var(--ink); }
+    .mast b { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: 28px; }
+    .mast img { width: 40px; height: 40px; border-radius: 10px; }
+    .eyebrow { margin-top: 30px; font-size: 15px; color: var(--ink2); }
+    h1 { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: 46px; line-height: 1.0; letter-spacing: -.5px; margin-top: 8px; word-break: break-word; }
+    dl { margin-top: 26px; border-top: 1px solid var(--ink); }
+    .row { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--ink); font-size: 16px; }
+    dt { color: var(--ink2); }
+    dd { text-align: right; font-weight: 500; }
+    .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 54px; border-radius: 8px; font-size: 17px; font-weight: 600; margin-top: 12px; border: 1px solid var(--ink); background: transparent; color: var(--ink); font-family: inherit; }
+    .btn.primary { background: var(--ink); color: var(--paper); margin-top: 28px; }
+    .btn:active { transform: scale(.985); }
+    ol { margin-top: 28px; list-style: none; border-top: 1px solid var(--ink); }
+    li { padding: 14px 0; border-bottom: 1px solid var(--ink); font-size: 15px; line-height: 1.4; display: flex; gap: 12px; }
+    li span { font-family: "Instrument Serif", Georgia, serif; font-size: 22px; line-height: 1; min-width: 18px; }
+    .fine { font-size: 12px; color: var(--ink2); margin-top: 22px; line-height: 1.5; }
+    .fine a { text-decoration: underline; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="mast"><b>Danzo</b><img src="icon.png" alt="" width="40" height="40"></div>
+
+    <p class="eyebrow" id="eyebrow">You're invited</p>
+    <h1 id="name">An event on Danzo.</h1>
+    <dl id="facts" class="hidden">
+      <div class="row" id="rowWhen"><dt id="lWhen">When</dt><dd id="when"></dd></div>
+      <div class="row" id="rowWhere"><dt id="lWhere">Where</dt><dd id="where"></dd></div>
+      <div class="row hidden" id="rowAge"><dt id="lAge">Age</dt><dd>21+</dd></div>
+    </dl>
+
+    <a class="btn primary" id="get" href="https://eryogltkczyqqbczreum.supabase.co/functions/v1/go?s=share_event_get">Get Danzo on the App Store</a>
+    <a class="btn" id="open" href="blackout://">I have Danzo. Open the event</a>
+
+    <ol id="steps">
+      <li><span>1</span><b id="s1" style="font-weight:400">Get Danzo.</b></li>
+      <li><span>2</span><b id="s2" style="font-weight:400">Come back to this page and tap "I have Danzo. Open the event".</b></li>
+      <li><span>3</span><b id="s3" style="font-weight:400">Sign up. The event will be waiting for you.</b></li>
+    </ol>
+
+    <p class="fine" id="fine">iPhone only. Danzo is for adults 18+.</p>
+    <p class="fine"><a href="../terms.html" id="terms">Terms</a> · <a href="../privacy.html" id="privacy">Privacy</a></p>
+  </main>
+  <script>
+    (function () {
+      var es = /^es/i.test(navigator.language || "");
+      var T = es ? {
+        invited: "Te invitaron", generic: "Un evento en Danzo.", when: "Cuándo", where: "Dónde", age: "Edad",
+        get: "Descargar Danzo en la App Store", open: "Ya tengo Danzo. Abrir el evento",
+        s1: "Descarga Danzo.", s2: "Regresa a esta página y toca “Ya tengo Danzo. Abrir el evento”.", s3: "Regístrate. El evento te va a estar esperando.",
+        now: "Ya empezó", ended: "Este evento ya terminó", endedSub: "Mira qué está pasando ahora en Danzo.",
+        priv: "Este evento es privado. Ábrelo en Danzo con el código que te dieron.", fine: "Solo iPhone. Danzo es para mayores de 18 años.",
+        terms: "Términos", privacy: "Privacidad", locale: "es-MX"
+      } : {
+        invited: "You're invited", generic: "An event on Danzo.", when: "When", where: "Where", age: "Age",
+        get: "Get Danzo on the App Store", open: "I have Danzo. Open the event",
+        s1: "Get Danzo.", s2: "Come back to this page and tap “I have Danzo. Open the event”.", s3: "Sign up. The event will be waiting for you.",
+        now: "Happening now", ended: "This event has ended", endedSub: "See what's on now in Danzo.",
+        priv: "This is a private event. Open it in Danzo with the code you were given.", fine: "iPhone only. Danzo is for adults 18+.",
+        terms: "Terms", privacy: "Privacy", locale: "en-US"
+      };
+      function $(id) { return document.getElementById(id); }
+      function set(id, txt) { $(id).textContent = txt; }
+      document.documentElement.lang = es ? "es" : "en";
+      set("eyebrow", T.invited); set("name", T.generic); set("lWhen", T.when); set("lWhere", T.where); set("lAge", T.age);
+      set("get", T.get); set("open", T.open); set("s1", T.s1); set("s2", T.s2); set("s3", T.s3); set("fine", T.fine);
+      set("terms", T.terms); set("privacy", T.privacy);
+
+      var id = (new URLSearchParams(location.search).get("e") || "").toLowerCase();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) return;
+      $("open").href = "blackout://e?id=" + id;
+
+      fetch("https://eryogltkczyqqbczreum.supabase.co/functions/v1/go?info=" + id)
+        .then(function (r) { return r.json(); })
+        .then(function (ev) {
+          if (!ev || !ev.found) return;
+          if (ev.private) { set("eyebrow", T.priv); return; }
+          set("name", ev.name);
+          document.title = ev.name + " · Danzo";
+          if (ev.ended) { set("eyebrow", T.ended); set("s3", T.endedSub); return; }
+          var start = new Date(ev.starts_at);
+          var when = start.getTime() <= Date.now() ? T.now
+            : start.toLocaleDateString(T.locale, { weekday: "short", month: "short", day: "numeric" }) + " · " +
+              start.toLocaleTimeString(T.locale, { hour: "numeric", minute: "2-digit" });
+          set("when", when);
+          if (ev.where) set("where", ev.where); else $("rowWhere").classList.add("hidden");
+          if (ev.adults) $("rowAge").classList.remove("hidden");
+          $("facts").classList.remove("hidden");
+        })
+        .catch(function () {});
+    })();
+  </script>
+</body>
+</html>
