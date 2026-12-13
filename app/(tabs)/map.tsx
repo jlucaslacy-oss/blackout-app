@@ -26,6 +26,7 @@ import ClusterPin from "../../components/ClusterPin";
 import { clusterPins, samePlace, type MapCluster } from "../../lib/mapClusters";
 import { OFFICIAL_ACCOUNT_ID, formatStart, isUpcoming } from "../../lib/eventTime";
 import WorldList from "../../components/WorldList";
+import { takePendingEvent } from "../../lib/shareEvent";
 import TimeLeft from "../../components/TimeLeft";
 import Button from "../../components/Button";
 import { colors, spacing, fonts, radii, type } from "../../components/theme";
@@ -535,6 +536,18 @@ export default function MapScreen() {
       });
       return () => sub.remove();
     }, [])
+  );
+
+  // A shared event opened from its page (blackout://e?id=...): open it as soon
+  // as the map is on screen, so someone who just signed up lands on it (1.0.33)
+  useFocusEffect(
+    useCallback(() => {
+      const timer = setTimeout(async () => {
+        const p = await takePendingEvent();
+        if (p) router.push(`/peda/${p.id}?src=share${p.fresh ? "&n=1" : ""}`);
+      }, 400);
+      return () => clearTimeout(timer);
+    }, [router])
   );
 
   useFocusEffect(

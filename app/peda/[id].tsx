@@ -69,9 +69,7 @@ import ShareCard from "../../components/ShareCard";
 import { FB_APP_ID, ShareCardData, buildShareCard, memberCount, shareLink } from "../../lib/shareCard";
 import { copyText, shareToInstagramStories } from "../../modules/ig-stories";
 import { logFunnel } from "../../lib/funnel";
-import BringCard from "../../components/BringCard";
-import { firstTimeForEvent } from "../../lib/bringCards";
-import { shareInvite } from "../../lib/inviteShare";
+import { sendPlan, sharePromptDue, whoGoingDue, whoGoingIgnored, whoGoingTapped } from "../../lib/shareEvent";
 const t = defineStrings({
   en: {
     viewComments: (p) => (p.n === 1 ? "View 1 comment" : `View all ${p.n} comments`),
@@ -104,6 +102,10 @@ const t = defineStrings({
     bringTitle: "Going alone? Bring someone",
     bringBody: "It's easier to walk in with a friend.",
     bringCta: "Invite a friend",
+    sharePromptTitle: "Your event is live. Send it to someone?",
+    sharePromptShare: "Share",
+    sharePromptLater: "Not now",
+    whoGoing: "Who are you going with? Send them the plan",
     ended: "This event has ended",
     gone: "This event isn't available",
     codeLabel: "Code:",
@@ -203,6 +205,10 @@ const t = defineStrings({
     bringTitle: "¿Vas solo? Trae a alguien",
     bringBody: "Es más fácil llegar con alguien.",
     bringCta: "Invitar a un amigo",
+    sharePromptTitle: "Tu evento está listo. ¿Se lo mandas a alguien?",
+    sharePromptShare: "Compartir",
+    sharePromptLater: "Ahora no",
+    whoGoing: "¿Con quién vas? Mándale el plan",
     ended: "El evento terminó",
     gone: "Este evento no está disponible",
     codeLabel: "Código:",
@@ -302,6 +308,10 @@ const t = defineStrings({
     bringTitle: "Allein unterwegs? Bring jemanden mit",
     bringBody: "Mit einem Freund reinzugehen ist leichter.",
     bringCta: "Freund einladen",
+    sharePromptTitle: "Dein Event ist live. Schickst du es jemandem?",
+    sharePromptShare: "Teilen",
+    sharePromptLater: "Jetzt nicht",
+    whoGoing: "Mit wem gehst du hin? Schick den Plan",
     ended: "Dieses Event ist vorbei",
     gone: "Dieses Event ist nicht verfügbar",
     codeLabel: "Code:",
@@ -401,6 +411,10 @@ const t = defineStrings({
     bringTitle: "Tu y vas seul ? Viens avec quelqu'un",
     bringBody: "C'est plus facile d'arriver avec un ami.",
     bringCta: "Inviter un ami",
+    sharePromptTitle: "Ton événement est en ligne. Tu l'envoies à quelqu'un ?",
+    sharePromptShare: "Partager",
+    sharePromptLater: "Pas maintenant",
+    whoGoing: "Tu y vas avec qui ? Envoie le plan",
     ended: "Cet événement est terminé",
     gone: "Cet événement n'est pas disponible",
     codeLabel: "Code :",
@@ -500,6 +514,10 @@ const t = defineStrings({
     bringTitle: "Vai da solo? Porta qualcuno",
     bringBody: "È più facile arrivare con un amico.",
     bringCta: "Invita un amico",
+    sharePromptTitle: "Il tuo evento è online. Lo mandi a qualcuno?",
+    sharePromptShare: "Condividi",
+    sharePromptLater: "Non ora",
+    whoGoing: "Con chi ci vai? Manda il piano",
     ended: "Questo evento è finito",
     gone: "Questo evento non è disponibile",
     codeLabel: "Codice:",
@@ -599,6 +617,10 @@ const t = defineStrings({
     bringTitle: "Vais sozinho? Leva alguém",
     bringBody: "É mais fácil chegar com um amigo.",
     bringCta: "Convidar um amigo",
+    sharePromptTitle: "O teu evento está no ar. Envias a alguém?",
+    sharePromptShare: "Partilhar",
+    sharePromptLater: "Agora não",
+    whoGoing: "Com quem vais? Envia o plano",
     ended: "Este evento terminou",
     gone: "Este evento não está disponível",
     codeLabel: "Código:",
@@ -849,7 +871,9 @@ export default function PedaViewScreen() {
   // Live window size: changes when an iPhone Duo is folded or unfolded
   const { height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { id, joined } = useLocalSearchParams<{ id: string; joined?: string }>();
+  // created=1: just created here (share card once); src=share: opened from a
+  // shared link (n=1: by someone who had just installed) (1.0.33)
+  const { id, joined, created, src, n } = useLocalSearchParams<{ id: string; joined?: string; created?: string; src?: string; n?: string }>();
   const router = useRouter();
   const [peda, setPeda] = useState<Peda | null>(null);
   const [missing, setMissing] = useState(false);
@@ -1371,15 +1395,28 @@ export default function PedaViewScreen() {
   }, [joinNudge]);
 
   // Just joined: bring someone (once per event, after the first message)
+  // 1.0.33: no window, one line "Who are you going with?" that opens WhatsApp.
+  // Shown once per event; leaving without tapping it counts as ignored.
   const [bringCard, setBringCard] = useState(false);
+  const whoPending = useRef(false);
+  useEffect(() => () => {
+    if (whoPending.current) whoGoingIgnored();
+  }, []);
+  // It doesn't stay in the way: gone after 20 s (still counts as ignored)
+  useEffect(() => {
+    if (!bringCard) return;
+    const timer = setTimeout(() => setBringCard(false), 20000);
+    return () => clearTimeout(timer);
+  }, [bringCard]);
   const joinedNow = useRef(false);
   useEffect(() => {
     if (justJoined) joinedNow.current = true;
     if (!joinedNow.current || justJoined || !isAttendee || joinNudge || !peda || isExpired || peda.is_private) return;
     const timer = setTimeout(async () => {
       joinedNow.current = false;
-      if (!(await firstTimeForEvent(peda.id))) return;
-      logFunnel("join_bring_view", peda.id);
+      if (!(await whoGoingDue(peda.id))) return;
+      logFunnel("who_going_shown", peda.id);
+      whoPending.current = true;
       setBringCard(true);
     }, 1500);
     return () => clearTimeout(timer);
@@ -1419,7 +1456,7 @@ export default function PedaViewScreen() {
       Alert.alert(t("error"), t("joinFailed"));
       return;
     }
-    logFunnel("event_join", peda.id, "event");
+    logFunnel("event_join", peda.id, src === "share" ? "share" : "event");
     setIsAttendee(true);
     setJustJoined(true);
     fetchPeda();
@@ -1476,6 +1513,58 @@ export default function PedaViewScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [peda]
   );
+
+  // 1.0.33: opened from a shared link
+  const loggedShareOpen = useRef(false);
+  useEffect(() => {
+    if (src !== "share" || !id || loggedShareOpen.current) return;
+    loggedShareOpen.current = true;
+    logFunnel("share_link_opened", String(id), n === "1" ? "new" : "app");
+  }, [src, id, n]);
+
+  // 1.0.33: right after creating it, one screen with the card ready to share.
+  // "Not now" and it never comes back for this event; the share icon stays.
+  const [promptCard, setPromptCard] = useState<ShareCardData | null>(null);
+  const [promptUri, setPromptUri] = useState<string | null>(null);
+  const [promptOpen, setPromptOpen] = useState(false);
+  const promptChecked = useRef(false);
+  useEffect(() => {
+    if (created !== "1" || promptChecked.current || !peda || !userId) return;
+    promptChecked.current = true;
+    if (peda.created_by !== userId || peda.is_private || isExpired) return;
+    (async () => {
+      if (!(await sharePromptDue(peda.id))) return;
+      setPromptCard(await buildShareCard(peda));
+    })().catch(() => {});
+  }, [created, peda, userId, isExpired]);
+  const onPromptCaptured = useCallback(
+    (uri: string | null) => {
+      setPromptCard(null);
+      if (!uri || !peda) return;
+      setPromptUri(uri);
+      setPromptOpen(true);
+      logFunnel("share_prompt_shown", peda.id);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [peda?.id]
+  );
+  async function sharePrompt() {
+    if (!peda || !promptUri) return;
+    logFunnel("share_prompt_tapped", peda.id);
+    const link = shareLink(peda.id);
+    // The link is on the clipboard too, for the Instagram link sticker
+    copyText(link);
+    setPromptOpen(false);
+    await new Promise((r) => setTimeout(r, 350));
+    try {
+      const res = await Share.share({ url: promptUri, message: `${peda.name} ${link}` });
+      if (res.action === Share.sharedAction) logFunnel("share_prompt_done", peda.id);
+    } catch {}
+  }
+  function skipPrompt() {
+    if (peda) logFunnel("share_prompt_skip", peda.id);
+    setPromptOpen(false);
+  }
 
   function showToast(text: string, spark = true) {
     setToastSpark(spark);
@@ -1822,6 +1911,27 @@ export default function PedaViewScreen() {
         )}
 
         {shareCard && <ShareCard data={shareCard} onCaptured={onCardCaptured} />}
+        {promptCard && <ShareCard data={promptCard} onCaptured={onPromptCaptured} />}
+
+        <Modal visible={promptOpen} animationType="fade" transparent onRequestClose={skipPrompt}>
+          <View style={styles.promptOverlay}>
+            <View style={[styles.promptSheet, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.sm }]}>
+              <Text style={styles.promptTitle}>{t("sharePromptTitle")}</Text>
+              {promptUri && (
+                <Image
+                  source={{ uri: promptUri }}
+                  style={[styles.promptImage, { height: Math.min(screenHeight * 0.5, 470) }]}
+                  contentFit="contain"
+                  accessibilityIgnoresInvertColors
+                />
+              )}
+              <Button title={t("sharePromptShare")} onPress={sharePrompt} style={styles.promptBtn} />
+              <TouchableOpacity onPress={skipPrompt} style={styles.promptLater} accessibilityRole="button">
+                <Text style={styles.promptLaterText}>{t("sharePromptLater")}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
 
         {member.canParticipate && isAttendee && !isExpired && joinNudge !== "here" && (
           <TouchableOpacity
@@ -1900,16 +2010,23 @@ export default function PedaViewScreen() {
             exiting={FadeOut.duration(220)}
             style={[styles.bringCard, { bottom: Math.max(insets.bottom, spacing.lg) + spacing.sm + (upcoming && !peda?.is_private ? 54 + spacing.lg + 84 : 84) }]}
           >
-            <BringCard
-              title={t("bringTitle")}
-              body={t("bringBody")}
-              cta={t("bringCta")}
-              onInvite={async () => {
-                logFunnel("join_bring_tap", peda?.id);
-                if (await shareInvite("join")) setBringCard(false);
+            <TouchableOpacity
+              style={styles.whoGoing}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              onPress={async () => {
+                if (!peda) return;
+                whoPending.current = false;
+                whoGoingTapped();
+                logFunnel("who_going_tapped", peda.id);
+                setBringCard(false);
+                await sendPlan(peda);
               }}
-              onClose={() => setBringCard(false)}
-            />
+            >
+              <Ionicons name="logo-whatsapp" size={20} color={colors.text} />
+              <Text style={styles.whoGoingText} numberOfLines={2}>{t("whoGoing")}</Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
           </Animated.View>
         )}
 
@@ -2254,6 +2371,15 @@ const styles = StyleSheet.create({
   },
   watchingText: { color: colors.textSecondary, fontSize: fonts.caption, fontWeight: "600" },
   bringCard: { position: "absolute", left: spacing.lg, right: spacing.lg },
+  whoGoing: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 52, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radii.sm, backgroundColor: colors.surface },
+  whoGoingText: { flex: 1, color: colors.text, fontSize: fonts.small, fontFamily: type.sansSemi },
+  promptOverlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.55)" },
+  promptSheet: { backgroundColor: colors.background, borderTopLeftRadius: radii.lg, borderTopRightRadius: radii.lg, paddingTop: spacing.xl, paddingHorizontal: spacing.lg },
+  promptTitle: { color: colors.text, fontFamily: type.serif, fontSize: 28, lineHeight: 32, textAlign: "center", marginBottom: spacing.lg },
+  promptImage: { aspectRatio: 9 / 16, alignSelf: "center", borderRadius: radii.sm, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: "rgba(241,235,221,0.35)" },
+  promptBtn: { marginTop: spacing.lg },
+  promptLater: { alignSelf: "center", paddingVertical: spacing.md, paddingHorizontal: spacing.xl, marginTop: spacing.xs },
+  promptLaterText: { color: colors.textSecondary, fontSize: fonts.body },
   toast: {
     position: "absolute",
     alignSelf: "center",

@@ -344,7 +344,8 @@ export default function CreatePedaScreen() {
     setLoading(false);
     markEventActivity(user.id);
     announceParty({ ...data, lat: pin.latitude, lng: pin.longitude }, "created");
-    router.replace(`/peda/${data.id}`);
+    // created=1: the event screen offers the share card once (1.0.33)
+    router.replace(`/peda/${data.id}?created=1`);
   }
 
 

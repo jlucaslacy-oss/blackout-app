@@ -114,8 +114,9 @@ function useProtectedRoute(session: Session | null): boolean {
 
   const inAuthGroup = segments[0] === "(auth)";
   // Terms and Privacy must be readable from the login screen (App Store 1.2)
-  // "r" is the invite link (blackout://r?c=CODE): it keeps the code and moves on
-  const inPublicPage = segments[0] === "terms" || segments[0] === "privacy" || segments[0] === "r";
+  // "r" is the invite link (blackout://r?c=CODE): it keeps the code and moves on.
+  // "e" is a shared event (blackout://e?id=...): it keeps the event and moves on.
+  const inPublicPage = segments[0] === "terms" || segments[0] === "privacy" || segments[0] === "r" || segments[0] === "e";
   const inOnboarding = segments[0] === "onboarding";
   const atRoot = segments.length === 0 || segments[0] === "index";
   const needsOnboarding = loaded && (!profile || !profile.onboarding_completed);
@@ -323,6 +324,10 @@ function InnerLayout({
       />
       <Stack.Screen
         name="r"
+        options={{ animation: "none" }}
+      />
+      <Stack.Screen
+        name="e"
         options={{ animation: "none" }}
       />
       <Stack.Screen

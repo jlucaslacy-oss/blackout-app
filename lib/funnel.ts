@@ -10,6 +10,8 @@ export type FunnelEvent =
   | "purchase_error" | "restore_ok" | "restore_none" | "manage_subscription_tap" | "web_pay_tap" | "web_pay_error" | "web_pay_return" | "web_portal_tap"
   | "cancel_sheet_view" | "cancel_sheet_invite" | "cancel_sheet_dismiss" | "cancel_reason"
   | "share_event_tap" | "share_event_done"
+  | "share_prompt_shown" | "share_prompt_tapped" | "share_prompt_done" | "share_prompt_skip"
+  | "who_going_shown" | "who_going_tapped" | "share_link_opened"
   | "onb_step_view" | "onb_step_done" | "username_taken" | "photo_retry"
   | "photo_step_view" | "photo_picker_open" | "photo_picked" | "photo_picker_cancel" | "photo_permission_denied"
   | "photo_upload_error" | "photo_uploaded" | "photo_face" | "notif_prompt_view" | "notif_allowed" | "notif_denied"
