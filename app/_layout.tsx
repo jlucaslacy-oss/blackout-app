@@ -350,17 +350,19 @@ export default function RootLayout() {
   const markRouteReady = useCallback(() => setRouteReady(true), []);
   const splashOpacity = useRef(new Animated.Value(1)).current;
   const splashShownAt = useRef(Date.now());
-  // 1.0.29: the map launch animation, the first time the app opens on this
-  // phone (later launches keep the quick D.). null = still checking.
+  // The map launch animation: the first time the app opens each day on this
+  // phone (James Dec 13; it was first launch only). Later launches that day
+  // keep the quick D. null = still checking.
   const [mapSplash, setMapSplash] = useState<boolean | null>(null);
   const [mapSplashDone, setMapSplashDone] = useState(false);
   useEffect(() => {
-    const KEY = "splash:map:v1";
+    const KEY = "splash:map:day";
+    const today = new Date().toDateString();
     Promise.all([AsyncStorage.getItem(KEY), AccessibilityInfo.isReduceMotionEnabled().catch(() => false)])
-      .then(([seen, still]) => {
-        const show = !seen && !still;
+      .then(([seenOn, still]) => {
+        const show = seenOn !== today && !still;
         setMapSplash(show);
-        if (show) AsyncStorage.setItem(KEY, "1").catch(() => {});
+        if (show) AsyncStorage.setItem(KEY, today).catch(() => {});
       })
       .catch(() => setMapSplash(false));
   }, []);
