@@ -82,6 +82,8 @@ const t = defineStrings({
     afterApproval: "Join after approval",
     emptyTitle: "Nothing near you yet",
     emptySubtitle: "Start something, or see what's happening around the world",
+    emptyHereTitle: "Nothing here yet",
+    emptyHereSubtitle: "Move the map, or see what's happening around the world",
     emptyCta: "Start an event",
     joinWithCode: "Join with code",
     joinWithCodeDesc: "Ask whoever's hosting the private event for the invite code",
@@ -113,6 +115,8 @@ const t = defineStrings({
     afterApproval: "Únete cuando te aprueben",
     emptyTitle: "Todavía no hay nada cerca",
     emptySubtitle: "Crea algo, o mira qué está pasando en el mundo",
+    emptyHereTitle: "Todavía no hay nada aquí",
+    emptyHereSubtitle: "Mueve el mapa, o mira qué está pasando en el mundo",
     emptyCta: "Crear un evento",
     joinWithCode: "Únete con código",
     joinWithCodeDesc:
@@ -145,6 +149,8 @@ const t = defineStrings({
     afterApproval: "Beitreten nach Freigabe",
     emptyTitle: "Noch nichts in deiner Nähe",
     emptySubtitle: "Starte etwas, oder schau, was auf der Welt los ist",
+    emptyHereTitle: "Hier ist noch nichts",
+    emptyHereSubtitle: "Verschieb die Karte, oder schau, was auf der Welt los ist",
     emptyCta: "Event starten",
     joinWithCode: "Mit Code beitreten",
     joinWithCodeDesc: "Frag die Person, die das private Event veranstaltet, nach dem Einladungscode",
@@ -176,6 +182,8 @@ const t = defineStrings({
     afterApproval: "Rejoindre après validation",
     emptyTitle: "Rien près de toi pour l'instant",
     emptySubtitle: "Lance quelque chose, ou vois ce qui se passe dans le monde",
+    emptyHereTitle: "Rien ici pour l'instant",
+    emptyHereSubtitle: "Déplace la carte, ou vois ce qui se passe dans le monde",
     emptyCta: "Créer un événement",
     joinWithCode: "Rejoindre avec un code",
     joinWithCodeDesc: "Demande le code d'invitation à la personne qui organise l'événement privé",
@@ -207,6 +215,8 @@ const t = defineStrings({
     afterApproval: "Unisciti dopo l'approvazione",
     emptyTitle: "Ancora niente vicino a te",
     emptySubtitle: "Inizia qualcosa, o guarda cosa succede nel mondo",
+    emptyHereTitle: "Ancora niente qui",
+    emptyHereSubtitle: "Sposta la mappa, o guarda cosa succede nel mondo",
     emptyCta: "Crea un evento",
     joinWithCode: "Entra con un codice",
     joinWithCodeDesc: "Chiedi il codice d'invito a chi organizza l'evento privato",
@@ -238,6 +248,8 @@ const t = defineStrings({
     afterApproval: "Entra após aprovação",
     emptyTitle: "Ainda não há nada perto de ti",
     emptySubtitle: "Começa algo, ou vê o que se passa no mundo",
+    emptyHereTitle: "Ainda não há nada aqui",
+    emptyHereSubtitle: "Move o mapa, ou vê o que se passa no mundo",
     emptyCta: "Criar um evento",
     joinWithCode: "Entrar com código",
     joinWithCodeDesc: "Pede o código de convite a quem organiza o evento privado",
@@ -678,6 +690,24 @@ export default function MapScreen() {
     );
   }, []);
 
+  // What the empty message says, from what's on screen: null = there are
+  // events in view (no message); "near" = the map is around you and nothing is
+  // within range; "here" = you moved the map to an empty place.
+  const emptyView = useMemo<"near" | "here" | null>(() => {
+    const v = region ?? initialRegion;
+    const inView = pedas.some((p) => {
+      const dLng = ((((p.lng - v.longitude) % 360) + 540) % 360) - 180;
+      return Math.abs(p.lat - v.latitude) <= v.latitudeDelta / 2 && Math.abs(dLng) <= v.longitudeDelta / 2;
+    });
+    if (inView) return null;
+    const me = userLocation ?? DEFAULT_COORDS;
+    const awayKm = distanceKm(me.latitude, me.longitude, v.latitude, v.longitude);
+    if (awayKm <= NEAR_RADIUS_KM) {
+      return pedas.some((p) => p.distance_km <= NEAR_RADIUS_KM) ? null : "near";
+    }
+    return "here";
+  }, [pedas, region, initialRegion, userLocation?.latitude, userLocation?.longitude]);
+
   // Most important first: that pin stays on top of its group
   const clusters = useMemo(() => {
     const rank = (p: NearbyPeda) =>
@@ -995,17 +1025,20 @@ export default function MapScreen() {
         />
       )}
 
-      {/* Your own events far away still sit on the map, but if nothing is
-          within range here, say so instead of showing an empty map */}
-      {mode === "near" && !selectedPeda && !pedas.some((p) => p.distance_km <= NEAR_RADIUS_KM) && !loading && (
+      {/* Only when the part of the map on screen has no events: "nothing near
+          you" while the map is around you, "nothing here" once you move it
+          somewhere else. Pins on screen = no message (James Dec 13). */}
+      {mode === "near" && !selectedPeda && !loading && emptyView !== null && (
         <View style={styles.emptyOverlay} pointerEvents="box-none">
-          <Text style={styles.emptyText}>{t("emptyTitle")}</Text>
-          <Text style={styles.emptySubtext}>{t("emptySubtitle")}</Text>
-          <Button
-            title={t("emptyCta")}
-            onPress={() => router.push("/create-peda")}
-            style={styles.emptyBtn}
-          />
+          <Text style={styles.emptyText}>{t(emptyView === "near" ? "emptyTitle" : "emptyHereTitle")}</Text>
+          <Text style={styles.emptySubtext}>{t(emptyView === "near" ? "emptySubtitle" : "emptyHereSubtitle")}</Text>
+          {emptyView === "near" && (
+            <Button
+              title={t("emptyCta")}
+              onPress={() => router.push("/create-peda")}
+              style={styles.emptyBtn}
+            />
+          )}
         </View>
       )}
 
@@ -1211,17 +1244,20 @@ const styles = StyleSheet.create({
   emptyOverlay: {
     position: "absolute",
     top: "40%",
-    alignSelf: "center",
+    left: spacing.xl,
+    right: spacing.xl,
     alignItems: "center",
   },
   emptyText: {
     color: colors.text,
     fontSize: 28, fontFamily: type.serif,
+    textAlign: "center",
   },
   emptySubtext: {
     color: colors.textSecondary,
     fontSize: fonts.body,
     marginTop: spacing.sm,
+    textAlign: "center",
   },
   emptyBtn: {
     marginTop: spacing.xl,
